@@ -1,38 +1,38 @@
 [
  {
   "capability": "code",
-  "source": "ZIP: starter + backend connection only, no app pages",
+  "source": "ZIP: sign-in pages, layout, sidebar, dashboard, helpers",
   "outcome": "migrate",
   "status": "done",
-  "next_action": "none; app screens are new work (roadmap steps 2-9)"
+  "next_action": "none"
  },
  {
   "capability": "schema",
   "source": "drizzle/migrations/0000_jettyflow_foundation.sql (21 tables, roles, RLS, functions, triggers)",
   "outcome": "migrate",
   "status": "verified",
-  "next_action": "none; 21 tables, 45 policies, 13 triggers confirmed by query"
+  "next_action": "none; 21 tables and 45 policies confirmed by query in this project"
  },
  {
   "capability": "records",
   "source": "old Lovable Cloud backend, no export in ZIP",
-  "outcome": "accepted: none to migrate",
-  "status": "done",
-  "next_action": "none; owner confirmed old backend held no data"
+  "outcome": "migrate",
+  "status": "pending",
+  "next_action": "ask owner whether the previous project held buyers/jetties rows; import CSV if so"
  },
  {
   "capability": "auth identities",
   "source": "old backend auth users, no export",
-  "outcome": "accepted: none to migrate",
-  "status": "done",
-  "next_action": "none; owner confirmed old backend held no data"
+  "outcome": "migrate",
+  "status": "pending",
+  "next_action": "this backend has 0 users; owner signs up first (becomes Administrator); ask for export if earlier accounts existed"
  },
  {
   "capability": "authorization",
   "source": "user_roles + has_role/is_operator/is_reviewer/can_edit_activity in the SQL",
   "outcome": "migrate",
   "status": "applied",
-  "next_action": "verify with a real sign-in in roadmap step 2"
+  "next_action": "verify with a real signed-in admin and a read-only account, with owner approval"
  },
  {
   "capability": "uploaded file bytes",
@@ -74,6 +74,6 @@
   "source": "-",
   "outcome": "-",
   "status": "partial",
-  "next_action": "signup trigger and role rules to be exercised in step 2"
+  "next_action": "screens checked with simulated data only; live save and access rules unverified until owner signs in"
  }
 ]
