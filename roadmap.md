@@ -1,0 +1,17 @@
+# JETTYFLOW roadmap
+
+Each step starts only after the owner approves it.
+
+- [x] 1. Bring existing work in: backend on, plan + report formats saved, database design recreated unchanged (21 tables). Old backend held no data; starting clean.
+- [ ] 2. Sign-in (email + password, sign-up, forgot/reset), first user = Administrator, app layout (Indonesian, WITA) — built; signed-in flow with a real account still to be confirmed by the owner.
+- [ ] 3. Data Master (Buyer, Jetty), User management, Settings.
+- [ ] 4. Activities list + detail, manual create/edit, nomination numbers, tests.
+- [ ] 5. Incoming messages: paste + AI reading.
+- [ ] 6. Matching rules with tests, ETA list, pending data, Review Queue.
+- [ ] 7. Dashboard, Audit Log viewer.
+- [ ] 8. PRD test scenarios 1, 2, 3, 5, 6, 9, 10, 11.
+- [ ] 9. Later: Daily Activity + short berthing report, then WhatsApp intake.
+
+## Waiting on the owner
+- "JETTYFLOW — Final working version, December 2026" (docs/jettflow/jettyflow-final-working-version.md) arrived cut off in section 5. Once complete, fit its additions into the steps above: per-jetty history and search, event status (Ongoing / Resolved / Needs Review), resume time and downtime, barge shifting and Gunung tracking. Any database addition needs approval first.
+- Rename the app from JETTYFLOW to JETTYFLOW: waiting for the owner's yes.

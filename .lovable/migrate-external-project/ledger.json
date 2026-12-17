@@ -1,0 +1,79 @@
+[
+ {
+  "capability": "code",
+  "source": "ZIP: starter + backend connection only, no app pages",
+  "outcome": "migrate",
+  "status": "done",
+  "next_action": "none; app screens are new work (roadmap steps 2-9)"
+ },
+ {
+  "capability": "schema",
+  "source": "drizzle/migrations/0000_jettyflow_foundation.sql (21 tables, roles, RLS, functions, triggers)",
+  "outcome": "migrate",
+  "status": "verified",
+  "next_action": "none; 21 tables, 45 policies, 13 triggers confirmed by query"
+ },
+ {
+  "capability": "records",
+  "source": "old Lovable Cloud backend, no export in ZIP",
+  "outcome": "accepted: none to migrate",
+  "status": "done",
+  "next_action": "none; owner confirmed old backend held no data"
+ },
+ {
+  "capability": "auth identities",
+  "source": "old backend auth users, no export",
+  "outcome": "accepted: none to migrate",
+  "status": "done",
+  "next_action": "none; owner confirmed old backend held no data"
+ },
+ {
+  "capability": "authorization",
+  "source": "user_roles + has_role/is_operator/is_reviewer/can_edit_activity in the SQL",
+  "outcome": "migrate",
+  "status": "applied",
+  "next_action": "verify with a real sign-in in roadmap step 2"
+ },
+ {
+  "capability": "uploaded file bytes",
+  "source": "none",
+  "outcome": "n/a",
+  "status": "done",
+  "next_action": "none"
+ },
+ {
+  "capability": "external providers",
+  "source": "none in code (AI gateway and WhatsApp planned only)",
+  "outcome": "n/a",
+  "status": "done",
+  "next_action": "none"
+ },
+ {
+  "capability": "public endpoints, webhooks, schedules",
+  "source": "none",
+  "outcome": "n/a",
+  "status": "done",
+  "next_action": "none"
+ },
+ {
+  "capability": "secrets",
+  "source": "only old backend URL/key in .env",
+  "outcome": "replace",
+  "status": "done",
+  "next_action": "none; new backend values generated, old ones not copied"
+ },
+ {
+  "capability": "plan and report formats",
+  "source": ".lovable/plan/rencana-jettyflow-tahap-1-...md",
+  "outcome": "migrate",
+  "status": "done",
+  "next_action": "none; saved under docs/jettflow/"
+ },
+ {
+  "capability": "verification",
+  "source": "-",
+  "outcome": "-",
+  "status": "partial",
+  "next_action": "signup trigger and role rules to be exercised in step 2"
+ }
+]

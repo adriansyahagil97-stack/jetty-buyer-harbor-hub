@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The database design comes from the original JETTYFLOW foundation (`docs/jettflow/0000_jettyflow_foundation.sql`); extend it with new migrations, never recreate or duplicate its tables. Why: the owner requires continuity with the earlier project.
+- All dates and times are formatted through `src/lib/wita.ts` (fixed UTC+8, label "WITA (BERAU)"); never format with the device timezone. Why: operations run on Berau local time.
