@@ -3,7 +3,7 @@
 Each step starts only after the owner approves it.
 
 - [x] 1. Bring existing work in: backend on, plan + report formats saved, database design recreated unchanged (21 tables). Old backend held no data; starting clean.
-- [ ] 2. Sign-in (email + password, sign-up, forgot/reset), first user = Administrator, app layout (Indonesian, WITA) — built; signed-in flow with a real account still to be confirmed by the owner.
+- [ ] 2. Sign-in (email + password, sign-up, forgot/reset), first Administrator assigned by the owner (no automatic admin on sign-up, security fix), app layout (Indonesian, WITA) — built; signed-in flow with a real account still to be confirmed by the owner.
 - [ ] 3A. Data Master: Buyer and Jetty pages — built and checked with simulated data; live check (admin save, read-only role refused by the database) waits for the owner to sign up and approve role testing.
 - [ ] 3B. User management, Settings.
 - [ ] 4. Activities list + detail, manual create/edit, nomination numbers, tests.
@@ -19,3 +19,5 @@ Each step starts only after the owner approves it.
 ## Owner instructions for testing
 - Never create, modify or delete user accounts or data in the live backend for testing. Role/sign-in checks need the owner's approval first.
 - Ask the owner whether the previous project held accounts or Buyer/Jetty rows to import.
+- First Administrator: after the owner signs up and confirms their email, assign the Administrator role to their account on their instruction.
+- Activities phase: cargo, draft survey, jetty move and gap-fill can be saved only by the activity's creator or a Coordinator; design the message flow around that.
