@@ -15,6 +15,13 @@
       "when": 1797472352004,
       "tag": "0001_security_hardening_roles_and_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797472452042,
+      "tag": "0002_first_admin_designated_email",
+      "breakpoints": true
     }
   ]
 }

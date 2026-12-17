@@ -973,6 +973,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_first_admin_candidate: {
+        Args: { _confirmed_at: string; _email: string }
+        Returns: boolean
+      }
       is_operator: { Args: { _user_id: string }; Returns: boolean }
       is_reviewer: { Args: { _user_id: string }; Returns: boolean }
       norm_name: { Args: { x: string }; Returns: string }
