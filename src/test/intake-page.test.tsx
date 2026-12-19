@@ -108,6 +108,49 @@ describe("Pesan Masuk page", () => {
     expect(await screen.findByText("1 tercatat · 1 perlu review")).toBeTruthy();
   });
 
+  it("pastes a message copied in WhatsApp with one tap, then processes it with the send time shown", async () => {
+    submitMessage.mockResolvedValue(outcome);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: async () =>
+          "[19/12/26 10.05] Agil: [UJI] BG UJI BG 01\n[19/12/26 10.06] Agil: 08:30 Alongside",
+      },
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Tempel pesan dari WhatsApp" }));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Isi pesan") as HTMLTextAreaElement).value).toContain(
+        "08:30 Alongside",
+      ),
+    );
+    // Nothing is sent before "Proses pesan"; the send time comes from the WhatsApp prefix.
+    expect(submitMessage).not.toHaveBeenCalled();
+    expect((screen.getByLabelText(/Waktu pesan dikirim/) as HTMLInputElement).value).toBe(
+      "2026-12-19T10:06",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Proses pesan" }));
+    await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
+    expect(submitMessage.mock.calls[0]?.[0]).toMatchObject({
+      channel: "PASTE",
+      sentAt: "2026-12-19T02:06:00.000Z",
+      senderLabel: "Agil",
+      isTest: true,
+    });
+  });
+
+  it("explains how to paste by hand when the clipboard cannot be read", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: () => Promise.reject(new Error("denied")),
+      },
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Tempel pesan dari WhatsApp" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("pilih Tempel");
+  });
+
   it("fills the box from a test sample", () => {
     renderPage();
     fireEvent.click(screen.getByText("Sandar (A/S)"));

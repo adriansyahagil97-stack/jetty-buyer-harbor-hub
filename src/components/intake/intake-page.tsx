@@ -64,6 +64,7 @@ export function IntakePage({
   const [sentAt, setSentAt] = useState(toWitaInputValue(new Date()));
   const [sourceType, setSourceType] = useState<SourceType>("GROUP");
   const [chatLabel, setChatLabel] = useState("");
+  const [senderLabel, setSenderLabel] = useState<string | null>(null);
   const [isTest, setIsTest] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IntakeOutcome | null>(null);
@@ -118,6 +119,31 @@ export function IntakePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // WhatsApp has no "Bagikan" for a text message (only Salin), so the copied text is taken from the
+  // clipboard with one tap. Nothing is processed until "Proses pesan": the send time stays visible and
+  // editable, because a single copied message does not carry it.
+  const pasteFromClipboard = async () => {
+    setError(null);
+    setResult(null);
+    let copied = "";
+    try {
+      copied = (await navigator.clipboard.readText()).slice(0, MAX_MESSAGE_LENGTH);
+    } catch {
+      document.getElementById("intake-text")?.focus();
+      setError("Tidak bisa membaca salinan otomatis. Tekan lama kotak pesan, lalu pilih Tempel.");
+      return;
+    }
+    if (copied.trim() === "") {
+      setError("Belum ada teks yang disalin. Di WhatsApp: tekan lama pesan, ketuk ⋮, lalu Salin.");
+      return;
+    }
+    const facts = shareFacts(copied, new Date());
+    setText(copied);
+    setIsTest(facts.isTest);
+    setSenderLabel(facts.senderLabel);
+    setSentAt(toWitaInputValue(facts.sentAt ?? new Date()));
+  };
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -131,7 +157,7 @@ export function IntakePage({
       sentAt: sentIso,
       sourceType,
       chatLabel: chatLabel.trim() || null,
-      senderLabel: null,
+      senderLabel,
       isTest,
       externalId: null,
     });
@@ -156,6 +182,18 @@ export function IntakePage({
 
       {canOperate ? (
         <form onSubmit={onSubmit} className="space-y-5 rounded-lg border bg-card p-4 sm:p-6">
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={() => void pasteFromClipboard()}
+          >
+            Tempel pesan dari WhatsApp
+          </Button>
+          <p className="-mt-3 text-xs text-muted-foreground">
+            Di WhatsApp: tekan lama pesan, ketuk ⋮, pilih Salin. Lalu ketuk tombol di atas.
+          </p>
+
           <div className="space-y-1.5">
             <Label htmlFor="intake-text">Isi pesan</Label>
             <Textarea
@@ -163,7 +201,10 @@ export function IntakePage({
               rows={9}
               value={text}
               maxLength={MAX_MESSAGE_LENGTH}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                setText(event.target.value);
+                if (event.target.value === "") setSenderLabel(null);
+              }}
               placeholder={"Contoh:\nJETTY 1\nBG ...\n19-12-2026\n08:30 Alongside"}
               className="font-mono text-sm"
             />
@@ -182,7 +223,8 @@ export function IntakePage({
                 onChange={(event) => setSentAt(event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Dipakai bila pesan hanya menulis jam tanpa tanggal.
+                Samakan dengan jam di bawah pesan WhatsApp. Dipakai bila pesan hanya menulis jam
+                tanpa tanggal.
               </p>
             </div>
             <div className="space-y-1.5">
@@ -249,6 +291,7 @@ export function IntakePage({
                     className="h-auto w-full justify-start whitespace-normal py-2 text-left"
                     onClick={() => {
                       setText(sample.text);
+                      setSenderLabel(null);
                       setIsTest(true);
                       setResult(null);
                       setError(null);
