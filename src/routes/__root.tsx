@@ -85,10 +85,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "JETTYFLOW — Jetty Barge Daily Log" },
-      { name: "description", content: "JETTYFLOW mencatat aktivitas harian tongkang dan jetty: kedatangan, sandar, muat, hingga lepas tali." },
+      {
+        name: "description",
+        content:
+          "JETTYFLOW mencatat aktivitas harian tongkang dan jetty: kedatangan, sandar, muat, hingga lepas tali.",
+      },
       { name: "author", content: "JETTYFLOW" },
+      { name: "theme-color", content: "#166534" },
       { property: "og:title", content: "JETTYFLOW — Jetty Barge Daily Log" },
-      { property: "og:description", content: "JETTYFLOW mencatat aktivitas harian tongkang dan jetty: kedatangan, sandar, muat, hingga lepas tali." },
+      {
+        property: "og:description",
+        content:
+          "JETTYFLOW mencatat aktivitas harian tongkang dan jetty: kedatangan, sandar, muat, hingga lepas tali.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -98,6 +107,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      // Installable app (Android): lets JETTYFLOW appear in the share sheet.
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -139,6 +151,13 @@ function RootComponent() {
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
+
+  // Service worker for the installed Android app (network only, caches nothing): see public/sw.js.
+  useEffect(() => {
+    if (import.meta.env.PROD && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((error: unknown) => console.error(error));
+    }
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -1,4 +1,6 @@
 import { Link, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+
+import { hasPendingShare } from "@/lib/intake/share";
 import { MailCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -19,14 +21,20 @@ export const Route = createFileRoute("/auth")({
   },
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();
-    if (data.session) throw redirect({ to: "/dashboard" });
+    if (data.session) throw redirect({ to: hasPendingShare() ? "/intake" : "/dashboard" });
   },
   head: () => ({
     meta: [
       { title: "Masuk — JETTYFLOW" },
-      { name: "description", content: "Masuk ke JETTYFLOW untuk mengelola aktivitas jetty dan tongkang." },
+      {
+        name: "description",
+        content: "Masuk ke JETTYFLOW untuk mengelola aktivitas jetty dan tongkang.",
+      },
       { property: "og:title", content: "Masuk — JETTYFLOW" },
-      { property: "og:description", content: "Masuk ke JETTYFLOW untuk mengelola aktivitas jetty dan tongkang." },
+      {
+        property: "og:description",
+        content: "Masuk ke JETTYFLOW untuk mengelola aktivitas jetty dan tongkang.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -35,7 +43,11 @@ export const Route = createFileRoute("/auth")({
 });
 
 const copy: Record<Mode, { title: string; intro: string; submit: string }> = {
-  masuk: { title: "Masuk", intro: "Gunakan email dan kata sandi akun JETTYFLOW Anda.", submit: "Masuk" },
+  masuk: {
+    title: "Masuk",
+    intro: "Gunakan email dan kata sandi akun JETTYFLOW Anda.",
+    submit: "Masuk",
+  },
   daftar: {
     title: "Daftar akun",
     intro: "Akun baru perlu diberi peran oleh Administrator sebelum dapat melihat data.",
@@ -75,9 +87,13 @@ function AuthPage() {
     setBusy(true);
     try {
       if (mode === "masuk") {
-        const { error: failure } = await supabase.auth.signInWithPassword({ email: address, password });
+        const { error: failure } = await supabase.auth.signInWithPassword({
+          email: address,
+          password,
+        });
         if (failure) return setError(authErrorMessage(failure.message));
-        await navigate({ to: "/dashboard" });
+        // A message shared from WhatsApp while signed out is waiting on the Pesan Masuk page.
+        await navigate({ to: hasPendingShare() ? "/intake" : "/dashboard" });
       } else if (mode === "daftar") {
         const { data, error: failure } = await supabase.auth.signUp({
           email: address,
@@ -110,7 +126,9 @@ function AuthPage() {
     return (
       <AuthShell>
         <MailCheck className="size-10 text-primary" aria-hidden="true" />
-        <h1 className="mt-4 font-display text-3xl font-semibold tracking-wide">Periksa email Anda</h1>
+        <h1 className="mt-4 font-display text-3xl font-semibold tracking-wide">
+          Periksa email Anda
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {sentTo.kind === "confirm"
             ? "Kami mengirim tautan konfirmasi ke "
@@ -182,12 +200,17 @@ function AuthPage() {
               onChange={(e) => setPassword(e.target.value)}
               maxLength={72}
             />
-            {mode === "daftar" ? <p className="text-xs text-muted-foreground">Minimal 8 karakter.</p> : null}
+            {mode === "daftar" ? (
+              <p className="text-xs text-muted-foreground">Minimal 8 karakter.</p>
+            ) : null}
           </div>
         ) : null}
 
         {error ? (
-          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
             {error}
           </p>
         ) : null}

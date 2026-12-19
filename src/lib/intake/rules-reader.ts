@@ -4,6 +4,7 @@ import type {
   IntakeEventType,
   MessageReader,
 } from "@/lib/intake/types";
+import { stripWhatsAppHeader } from "@/lib/intake/share";
 
 // Reads the usual JETTYFLOW message layouts with fixed patterns: no AI and no cost.
 // It only copies what is written. Every item carries the exact line it came from as evidence;
@@ -118,7 +119,8 @@ export function readWithRules(text: string): ExtractionItem[] {
   lines.forEach((rawLine, index) => {
     const raw = rawLine.trim();
     if (!raw) return;
-    const clean = raw
+    // A WhatsApp prefix ("[19/12/26 10.05] Agil: ") holds the send time, not the event time.
+    const clean = stripWhatsAppHeader(raw)
       .replace(/[*_~]/g, "")
       .replace(/^\[(?:uji|test)\]\s*/i, "")
       .replace(/^[-•>\s]+/, "")

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/data-states";
@@ -28,6 +28,7 @@ import {
 import { recentMessagesQuery, submitMessage } from "@/lib/intake/intake-api";
 import type { IntakeOutcome } from "@/lib/intake/pipeline";
 import { SAMPLE_MESSAGES } from "@/lib/intake/sample-messages";
+import { shareFacts, takePendingShare, type ShareFacts } from "@/lib/intake/share";
 import {
   MAX_MESSAGE_LENGTH,
   reasonLabel,
@@ -66,6 +67,7 @@ export function IntakePage({
   const [isTest, setIsTest] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IntakeOutcome | null>(null);
+  const [shared, setShared] = useState<(ShareFacts & { text: string }) | null>(null);
 
   const submit = useMutation({
     mutationFn: submitMessage,
@@ -85,6 +87,36 @@ export function IntakePage({
     },
     onError: (err) => setError(err.message),
   });
+
+  // A message shared from WhatsApp (via /share) goes through the same pipeline at once: stored as
+  // evidence, read, recorded or sent to review. Nothing has to be typed or pasted.
+  const sendShared = (message: ShareFacts & { text: string }) => {
+    setError(null);
+    setResult(null);
+    submit.mutate({
+      channel: "SHARE",
+      text: message.text,
+      sentAt: message.sentAt,
+      sourceType: "OTHER",
+      chatLabel: null,
+      senderLabel: message.senderLabel,
+      isTest: message.isTest,
+      externalId: null,
+    });
+  };
+  const shareTaken = useRef(false);
+  useEffect(() => {
+    if (shareTaken.current) return;
+    shareTaken.current = true;
+    const text = takePendingShare();
+    if (!text) return;
+    const message = { ...shareFacts(text, new Date()), text };
+    setShared(message);
+    if (canOperate) sendShared(message);
+    else setError("Pesan yang dibagikan tidak diproses: peran Anda hanya dapat melihat.");
+    // Runs once on arrival; sendShared only calls the stable mutate function.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -112,6 +144,15 @@ export function IntakePage({
         title="Pesan Masuk"
         description="Tempel laporan dari grup atau operator. Sistem membaca pesan, mencatat kejadian yang jelas, dan mengirim yang meragukan ke Review Queue."
       />
+
+      {shared ? (
+        <SharedCard
+          shared={shared}
+          busy={submit.isPending}
+          failed={error !== null && result === null}
+          onRetry={canOperate ? () => sendShared(shared) : null}
+        />
+      ) : null}
 
       {canOperate ? (
         <form onSubmit={onSubmit} className="space-y-5 rounded-lg border bg-card p-4 sm:p-6">
@@ -315,6 +356,43 @@ function ResultPanel({ result }: { result: IntakeOutcome }) {
         <Link to="/review" className="text-sm text-primary underline-offset-4 hover:underline">
           Lihat Review Queue
         </Link>
+      ) : null}
+    </section>
+  );
+}
+
+function SharedCard({
+  shared,
+  busy,
+  failed,
+  onRetry,
+}: {
+  shared: ShareFacts & { text: string };
+  busy: boolean;
+  failed: boolean;
+  onRetry: (() => void) | null;
+}) {
+  return (
+    <section className="space-y-3 rounded-lg border border-primary/40 bg-accent/40 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-display text-xl font-semibold">Pesan dari Bagikan</h2>
+        {shared.isTest ? <StatusBadge tone="inactive">UJI</StatusBadge> : null}
+      </div>
+      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-background p-3 font-mono text-xs">
+        {shared.text}
+      </pre>
+      <p className="text-sm text-muted-foreground">
+        Waktu kirim:{" "}
+        {shared.sentAt
+          ? formatWitaDateTime(shared.sentAt)
+          : "tidak diketahui (kejadian tanpa tanggal tertulis masuk Review Queue)"}
+        {shared.senderLabel ? ` · Pengirim: ${shared.senderLabel}` : ""}
+      </p>
+      {busy ? <p className="text-sm">Menyimpan dan memproses…</p> : null}
+      {failed && onRetry ? (
+        <Button type="button" onClick={onRetry}>
+          Kirim ulang pesan ini
+        </Button>
       ) : null}
     </section>
   );

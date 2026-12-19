@@ -2,7 +2,7 @@
 
 Status 19-12-2026: **jalur tempel pesan berjalan di Preview** dan sudah diuji dari pesan masuk sampai event
 tersimpan dan laporan terbentuk (bukti: `bukti/2026-12-19-intake-preview.md`). Sistem **belum otomatis
-penuh**: pesan masih harus ditempel. WhatsApp (tahap 4) dan tombol Bagikan Android (tahap 5) belum aktif.
+penuh**: pesan masih harus ditempel atau dibagikan. Penerimaan langsung dari WhatsApp (tahap 4) belum aktif.
 Pembaca AI sudah dibuat tetapi **mati** sampai biayanya disetujui.
 
 ## Alur
@@ -44,16 +44,36 @@ Semua di `apply_message_extraction` (migration usulan `0005`), diuji di `db-test
 
 - **Pesan Masuk** (`/intake`, peran operator): tempel pesan, isi waktu kirim (WITA), centang "Pesan uji",
   lalu lihat hasil per kejadian (Tercatat / Duplikat / Perlu review beserta alasannya). Ada contoh pesan uji
-  `[UJI]`. Halaman menerima `?text=` agar tombol Bagikan Android nanti bisa langsung mengisi kotak pesan.
+  `[UJI]`. Pesan yang dibagikan dari WhatsApp diproses otomatis (lihat bagian Bagikan).
 - **Review Queue** (`/review`, Admin/Coordinator): daftar pesan yang ragu, alasannya, kutipan, pesan asli,
   dan kandidat aktivitas. Untuk sekarang **hanya baca**. Tombol menyetujui atau menolak dibuat di tahap 3.
 - Timeline aktivitas menandai event dari pesan dengan "Tercatat otomatis dari pesan masuk".
 
-## Saluran berikutnya (sudah disiapkan, belum aktif)
+## Bagikan dari WhatsApp Android (Web Share Target)
+
+JETTYFLOW bisa dipasang di Android sebagai aplikasi (PWA) dan muncul di menu **Bagikan**.
+
+- `public/manifest.webmanifest` berisi nama, ikon, dan `share_target` (GET ke `/share`, parameter `title`,
+  `text`, `url`).
+- `public/sw.js` adalah service worker yang **tidak menyimpan cache**, jadi aplikasi selalu memuat versi
+  terbaru. Kalau tidak ada koneksi, ia menampilkan halaman "Tidak ada koneksi".
+- `/share` menyimpan teks yang dibagikan sementara di perangkat (paling lama 1 jam), lalu membuka Pesan Masuk.
+  Kalau pengguna belum masuk, teks tetap menunggu sampai selesai login. Teks tidak ditinggalkan di alamat
+  halaman.
+- Pesan Masuk langsung mengirim teks itu lewat `runIntake` yang sama (`channel = 'SHARE'`), tanpa diketik
+  atau ditempel ulang. Hasilnya sama dengan pesan yang ditempel: tercatat, duplikat, atau Review Queue.
+- Teks yang dibagikan tidak membawa waktu kirim. Kalau teks memuat awalan WhatsApp seperti
+  `[19/12/26 10.05] Nama:`, awalan itu dipakai sebagai waktu kirim. Syaratnya, hanya ada satu cara membaca
+  tanggalnya dalam 45 hari terakhir. Jam di awalan **tidak pernah** dianggap jam kejadian. Kalau waktu kirim
+  tidak diketahui dan pesan tidak menulis tanggal, kejadian masuk Review Queue (`TANGGAL_TIDAK_PASTI`), bukan
+  ditebak hari ini.
+- Pesan yang diawali `[UJI]` atau `[TEST]` otomatis ditandai sebagai pesan uji.
+- Membagikan pesan yang sama dua kali tidak membuat catatan ganda.
+
+## Saluran lain (disiapkan, belum aktif)
 
 | Saluran            | Yang sudah ada                                                                                            | Yang masih perlu                                                                              |
 | ------------------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Bagikan Android    | Halaman menerima `?text=`; `channel = 'SHARE'` diizinkan database                                         | Manifest PWA + `share_target`, pasang aplikasi di HP                                          |
 | WhatsApp Cloud API | `whatsapp.ts`: cek tanda tangan webhook dan ubah payload jadi `InboundMessage` (ID pesan → anti duplikat) | Rute webhook di Worker, akun Meta + nomor uji, identitas sistem di database, persetujuan Anda |
 | Ekspor chat        | `channel = 'EXPORT'` diizinkan database                                                                   | Pengurai file ekspor                                                                          |
 
