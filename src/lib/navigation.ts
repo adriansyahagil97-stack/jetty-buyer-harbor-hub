@@ -15,7 +15,7 @@ import {
 import type { AppRole } from "@/lib/account";
 import { can, type Capability } from "@/lib/permissions";
 
-export type NavPath = "/dashboard" | "/master/buyers" | "/master/jetties";
+export type NavPath = "/dashboard" | "/activities" | "/master/buyers" | "/master/jetties";
 // An item without `to` has no page yet and is shown switched off.
 export type NavItem = { label: string; icon: LucideIcon; needs: Capability | null; to?: NavPath };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -25,7 +25,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Operasional",
     items: [
       { label: "Beranda", icon: LayoutDashboard, needs: null, to: "/dashboard" },
-      { label: "Aktivitas", icon: Ship, needs: "view" },
+      { label: "Aktivitas", icon: Ship, needs: "view", to: "/activities" },
       { label: "Rencana Kedatangan", icon: CalendarClock, needs: "view" },
       { label: "Pesan Masuk", icon: MessageSquareText, needs: "operate" },
       { label: "Review Queue", icon: ClipboardCheck, needs: "review" },
@@ -58,6 +58,8 @@ export function menuFor(roles: readonly AppRole[]): NavGroup[] {
 // "Data Master › Perusahaan"; Beranda stands alone.
 export function breadcrumbFor(pathname: string): string[] {
   const path = pathname.replace(/\/+$/, "");
+  if (path === "/activities/new") return ["Operasional", "Aktivitas", "Baru"];
+  if (path.startsWith("/activities/")) return ["Operasional", "Aktivitas", "Detail"];
   for (const group of NAVIGATION) {
     const item = group.items.find((entry) => entry.to === path);
     if (item) return item.to === "/dashboard" ? [item.label] : [group.label, item.label];

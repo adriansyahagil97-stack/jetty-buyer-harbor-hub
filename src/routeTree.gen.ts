@@ -14,6 +14,9 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedActivitiesIndexRouteImport } from './routes/_authenticated/activities/index'
+import { Route as AuthenticatedActivitiesActivityIdRouteImport } from './routes/_authenticated/activities/$activityId'
+import { Route as AuthenticatedActivitiesNewRouteImport } from './routes/_authenticated/activities/new'
 import { Route as AuthenticatedMasterBuyersRouteImport } from './routes/_authenticated/master/buyers'
 import { Route as AuthenticatedMasterJettiesRouteImport } from './routes/_authenticated/master/jetties'
 
@@ -41,6 +44,24 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedActivitiesIndexRoute =
+  AuthenticatedActivitiesIndexRouteImport.update({
+    id: '/activities/',
+    path: '/activities/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedActivitiesActivityIdRoute =
+  AuthenticatedActivitiesActivityIdRouteImport.update({
+    id: '/activities/$activityId',
+    path: '/activities/$activityId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedActivitiesNewRoute =
+  AuthenticatedActivitiesNewRouteImport.update({
+    id: '/activities/new',
+    path: '/activities/new',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedMasterBuyersRoute =
   AuthenticatedMasterBuyersRouteImport.update({
     id: '/master/buyers',
@@ -59,16 +80,22 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
+  '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
   '/master/jetties': typeof AuthenticatedMasterJettiesRoute
+  '/activities/': typeof AuthenticatedActivitiesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
+  '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
   '/master/jetties': typeof AuthenticatedMasterJettiesRoute
+  '/activities': typeof AuthenticatedActivitiesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,8 +104,11 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
+  '/_authenticated/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/_authenticated/master/buyers': typeof AuthenticatedMasterBuyersRoute
   '/_authenticated/master/jetties': typeof AuthenticatedMasterJettiesRoute
+  '/_authenticated/activities/': typeof AuthenticatedActivitiesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -87,16 +117,22 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/dashboard'
+    | '/activities/$activityId'
+    | '/activities/new'
     | '/master/buyers'
     | '/master/jetties'
+    | '/activities/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/reset-password'
     | '/dashboard'
+    | '/activities/$activityId'
+    | '/activities/new'
     | '/master/buyers'
     | '/master/jetties'
+    | '/activities'
   id:
     | '__root__'
     | '/'
@@ -104,8 +140,11 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/_authenticated/dashboard'
+    | '/_authenticated/activities/$activityId'
+    | '/_authenticated/activities/new'
     | '/_authenticated/master/buyers'
     | '/_authenticated/master/jetties'
+    | '/_authenticated/activities/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -152,6 +191,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/activities/': {
+      id: '/_authenticated/activities/'
+      path: '/activities'
+      fullPath: '/activities/'
+      preLoaderRoute: typeof AuthenticatedActivitiesIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/activities/$activityId': {
+      id: '/_authenticated/activities/$activityId'
+      path: '/activities/$activityId'
+      fullPath: '/activities/$activityId'
+      preLoaderRoute: typeof AuthenticatedActivitiesActivityIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/activities/new': {
+      id: '/_authenticated/activities/new'
+      path: '/activities/new'
+      fullPath: '/activities/new'
+      preLoaderRoute: typeof AuthenticatedActivitiesNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/master/buyers': {
       id: '/_authenticated/master/buyers'
       path: '/master/buyers'
@@ -171,14 +231,21 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedActivitiesActivityIdRoute: typeof AuthenticatedActivitiesActivityIdRoute
+  AuthenticatedActivitiesNewRoute: typeof AuthenticatedActivitiesNewRoute
   AuthenticatedMasterBuyersRoute: typeof AuthenticatedMasterBuyersRoute
   AuthenticatedMasterJettiesRoute: typeof AuthenticatedMasterJettiesRoute
+  AuthenticatedActivitiesIndexRoute: typeof AuthenticatedActivitiesIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedActivitiesActivityIdRoute:
+    AuthenticatedActivitiesActivityIdRoute,
+  AuthenticatedActivitiesNewRoute: AuthenticatedActivitiesNewRoute,
   AuthenticatedMasterBuyersRoute: AuthenticatedMasterBuyersRoute,
   AuthenticatedMasterJettiesRoute: AuthenticatedMasterJettiesRoute,
+  AuthenticatedActivitiesIndexRoute: AuthenticatedActivitiesIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
