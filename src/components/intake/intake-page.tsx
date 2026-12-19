@@ -334,6 +334,9 @@ export function IntakePage({
                     {MESSAGE_STATUS_LABELS[message.processing_status] ?? message.processing_status}
                   </StatusBadge>
                   {message.is_test ? <StatusBadge tone="inactive">UJI</StatusBadge> : null}
+                  {message.channel === "ANDROID" ? (
+                    <StatusBadge tone="inactive">HP Penerima</StatusBadge>
+                  ) : null}
                   <span className="font-mono text-xs text-muted-foreground">
                     {formatWitaDateTime(message.sent_at ?? message.received_at)}
                   </span>

@@ -8,6 +8,7 @@ import {
   ScrollText,
   Settings,
   Ship,
+  Smartphone,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -16,7 +17,13 @@ import type { AppRole } from "@/lib/account";
 import { can, type Capability } from "@/lib/permissions";
 
 export type NavPath =
-  "/dashboard" | "/activities" | "/intake" | "/review" | "/master/buyers" | "/master/jetties";
+  | "/dashboard"
+  | "/activities"
+  | "/intake"
+  | "/review"
+  | "/master/buyers"
+  | "/master/jetties"
+  | "/devices";
 // An item without `to` has no page yet and is shown switched off.
 export type NavItem = { label: string; icon: LucideIcon; needs: Capability | null; to?: NavPath };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -43,6 +50,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Administrasi",
     items: [
       { label: "Pengguna", icon: Users, needs: "administer" },
+      { label: "Perangkat Penerima", icon: Smartphone, needs: "administer", to: "/devices" },
       { label: "Audit Log", icon: ScrollText, needs: "readAudit" },
       { label: "Pengaturan", icon: Settings, needs: "administer" },
     ],

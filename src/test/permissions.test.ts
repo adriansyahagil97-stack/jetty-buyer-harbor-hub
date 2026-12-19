@@ -58,11 +58,13 @@ describe("Menu by role", () => {
     expect(menu).toContain("Audit Log");
     expect(menu).not.toContain("Pengguna");
     expect(menu).not.toContain("Pengaturan");
+    expect(menu).not.toContain("Perangkat Penerima");
   });
 
   it("shows the Administrator everything and never the word Buyer", () => {
     const menu = labels(["admin"]);
-    expect(menu).toHaveLength(10);
+    expect(menu).toHaveLength(11);
+    expect(menu).toContain("Perangkat Penerima");
     expect(menu).not.toContain("Buyer");
   });
 

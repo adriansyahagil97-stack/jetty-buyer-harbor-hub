@@ -115,6 +115,9 @@ function ReviewCard({
         {review.message?.channel === "SHARE" ? (
           <StatusBadge tone="inactive">Bagikan</StatusBadge>
         ) : null}
+        {review.message?.channel === "ANDROID" ? (
+          <StatusBadge tone="inactive">HP Penerima</StatusBadge>
+        ) : null}
         <span className="font-medium">{eventTypeLabel(proposed.event_type)}</span>
         <span className="font-mono text-xs text-muted-foreground">
           masuk {formatWitaDateTime(review.created_at)}
