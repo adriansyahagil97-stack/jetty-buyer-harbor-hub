@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ShareRouteImport } from './routes/share'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedDevicesRouteImport } from './routes/_authenticated/devices'
 import { Route as AuthenticatedIntakeRouteImport } from './routes/_authenticated/intake'
 import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
 import { Route as AuthenticatedActivitiesIndexRouteImport } from './routes/_authenticated/activities/index'
@@ -22,6 +23,9 @@ import { Route as AuthenticatedActivitiesActivityIdRouteImport } from './routes/
 import { Route as AuthenticatedActivitiesNewRouteImport } from './routes/_authenticated/activities/new'
 import { Route as AuthenticatedMasterBuyersRouteImport } from './routes/_authenticated/master/buyers'
 import { Route as AuthenticatedMasterJettiesRouteImport } from './routes/_authenticated/master/jetties'
+import { Route as ApiDeviceConfigRouteImport } from './routes/api/device/config'
+import { Route as ApiDevicePairRouteImport } from './routes/api/device/pair'
+import { Route as ApiDevicePushRouteImport } from './routes/api/device/push'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -50,6 +54,11 @@ const ShareRoute = ShareRouteImport.update({
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDevicesRoute = AuthenticatedDevicesRouteImport.update({
+  id: '/devices',
+  path: '/devices',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedIntakeRoute = AuthenticatedIntakeRouteImport.update({
@@ -92,6 +101,21 @@ const AuthenticatedMasterJettiesRoute =
     path: '/master/jetties',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiDeviceConfigRoute = ApiDeviceConfigRouteImport.update({
+  id: '/api/device/config',
+  path: '/api/device/config',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDevicePairRoute = ApiDevicePairRouteImport.update({
+  id: '/api/device/pair',
+  path: '/api/device/pair',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDevicePushRoute = ApiDevicePushRouteImport.update({
+  id: '/api/device/push',
+  path: '/api/device/push',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -99,12 +123,16 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/devices': typeof AuthenticatedDevicesRoute
   '/intake': typeof AuthenticatedIntakeRoute
   '/review': typeof AuthenticatedReviewRoute
   '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
   '/master/jetties': typeof AuthenticatedMasterJettiesRoute
+  '/api/device/config': typeof ApiDeviceConfigRoute
+  '/api/device/pair': typeof ApiDevicePairRoute
+  '/api/device/push': typeof ApiDevicePushRoute
   '/activities/': typeof AuthenticatedActivitiesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -113,12 +141,16 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/devices': typeof AuthenticatedDevicesRoute
   '/intake': typeof AuthenticatedIntakeRoute
   '/review': typeof AuthenticatedReviewRoute
   '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
   '/master/jetties': typeof AuthenticatedMasterJettiesRoute
+  '/api/device/config': typeof ApiDeviceConfigRoute
+  '/api/device/pair': typeof ApiDevicePairRoute
+  '/api/device/push': typeof ApiDevicePushRoute
   '/activities': typeof AuthenticatedActivitiesIndexRoute
 }
 export interface FileRoutesById {
@@ -129,12 +161,16 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/devices': typeof AuthenticatedDevicesRoute
   '/_authenticated/intake': typeof AuthenticatedIntakeRoute
   '/_authenticated/review': typeof AuthenticatedReviewRoute
   '/_authenticated/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/_authenticated/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/_authenticated/master/buyers': typeof AuthenticatedMasterBuyersRoute
   '/_authenticated/master/jetties': typeof AuthenticatedMasterJettiesRoute
+  '/api/device/config': typeof ApiDeviceConfigRoute
+  '/api/device/pair': typeof ApiDevicePairRoute
+  '/api/device/push': typeof ApiDevicePushRoute
   '/_authenticated/activities/': typeof AuthenticatedActivitiesIndexRoute
 }
 export interface FileRouteTypes {
@@ -145,12 +181,16 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/share'
     | '/dashboard'
+    | '/devices'
     | '/intake'
     | '/review'
     | '/activities/$activityId'
     | '/activities/new'
     | '/master/buyers'
     | '/master/jetties'
+    | '/api/device/config'
+    | '/api/device/pair'
+    | '/api/device/push'
     | '/activities/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -159,12 +199,16 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/share'
     | '/dashboard'
+    | '/devices'
     | '/intake'
     | '/review'
     | '/activities/$activityId'
     | '/activities/new'
     | '/master/buyers'
     | '/master/jetties'
+    | '/api/device/config'
+    | '/api/device/pair'
+    | '/api/device/push'
     | '/activities'
   id:
     | '__root__'
@@ -174,12 +218,16 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/share'
     | '/_authenticated/dashboard'
+    | '/_authenticated/devices'
     | '/_authenticated/intake'
     | '/_authenticated/review'
     | '/_authenticated/activities/$activityId'
     | '/_authenticated/activities/new'
     | '/_authenticated/master/buyers'
     | '/_authenticated/master/jetties'
+    | '/api/device/config'
+    | '/api/device/pair'
+    | '/api/device/push'
     | '/_authenticated/activities/'
   fileRoutesById: FileRoutesById
 }
@@ -189,6 +237,9 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ShareRoute: typeof ShareRoute
+  ApiDeviceConfigRoute: typeof ApiDeviceConfigRoute
+  ApiDevicePairRoute: typeof ApiDevicePairRoute
+  ApiDevicePushRoute: typeof ApiDevicePushRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -233,6 +284,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/devices': {
+      id: '/_authenticated/devices'
+      path: '/devices'
+      fullPath: '/devices'
+      preLoaderRoute: typeof AuthenticatedDevicesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/intake': {
@@ -284,11 +342,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMasterJettiesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/device/config': {
+      id: '/api/device/config'
+      path: '/api/device/config'
+      fullPath: '/api/device/config'
+      preLoaderRoute: typeof ApiDeviceConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/device/pair': {
+      id: '/api/device/pair'
+      path: '/api/device/pair'
+      fullPath: '/api/device/pair'
+      preLoaderRoute: typeof ApiDevicePairRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/device/push': {
+      id: '/api/device/push'
+      path: '/api/device/push'
+      fullPath: '/api/device/push'
+      preLoaderRoute: typeof ApiDevicePushRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedDevicesRoute: typeof AuthenticatedDevicesRoute
   AuthenticatedIntakeRoute: typeof AuthenticatedIntakeRoute
   AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
   AuthenticatedActivitiesActivityIdRoute: typeof AuthenticatedActivitiesActivityIdRoute
@@ -300,6 +380,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedDevicesRoute: AuthenticatedDevicesRoute,
   AuthenticatedIntakeRoute: AuthenticatedIntakeRoute,
   AuthenticatedReviewRoute: AuthenticatedReviewRoute,
   AuthenticatedActivitiesActivityIdRoute:
@@ -319,6 +400,9 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ShareRoute: ShareRoute,
+  ApiDeviceConfigRoute: ApiDeviceConfigRoute,
+  ApiDevicePairRoute: ApiDevicePairRoute,
+  ApiDevicePushRoute: ApiDevicePushRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

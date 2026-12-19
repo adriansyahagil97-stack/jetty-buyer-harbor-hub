@@ -4,7 +4,7 @@ import { z } from "zod";
 // turns what it receives into an InboundMessage; a reader turns the message into ExtractionItems;
 // the database (apply_message_extraction, migration 0005) decides what is recorded.
 
-export const INTAKE_CHANNELS = ["PASTE", "WHATSAPP", "SHARE", "EXPORT"] as const;
+export const INTAKE_CHANNELS = ["PASTE", "WHATSAPP", "SHARE", "EXPORT", "ANDROID"] as const;
 export type IntakeChannel = (typeof INTAKE_CHANNELS)[number];
 
 export const SOURCE_TYPES = ["GROUP", "OPERATOR", "MASTER_LOADING", "SURVEYOR", "OTHER"] as const;
@@ -122,6 +122,9 @@ export const REASON_LABELS: Record<string, string> = {
   ATURAN_MENOLAK: "Ditolak oleh aturan JETTYFLOW",
   ITEM_TIDAK_VALID: "Hasil baca tidak valid",
   TIDAK_ADA_KEJADIAN_TERBACA: "Tidak ada kejadian yang terbaca dari pesan",
+  PESAN_MUNGKIN_TERPOTONG:
+    "Pesan mungkin terpotong di notifikasi HP; periksa pesan aslinya di WhatsApp",
+  MODE_BAYANGAN: "Perangkat penerima dalam mode bayangan: semua pesan diperiksa dulu",
 };
 
 export function reasonLabel(reason: IntakeReason): string {
