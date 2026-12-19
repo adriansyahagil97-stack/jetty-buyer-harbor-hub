@@ -14,6 +14,8 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedIntakeRouteImport } from './routes/_authenticated/intake'
+import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
 import { Route as AuthenticatedActivitiesIndexRouteImport } from './routes/_authenticated/activities/index'
 import { Route as AuthenticatedActivitiesActivityIdRouteImport } from './routes/_authenticated/activities/$activityId'
 import { Route as AuthenticatedActivitiesNewRouteImport } from './routes/_authenticated/activities/new'
@@ -42,6 +44,16 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedIntakeRoute = AuthenticatedIntakeRouteImport.update({
+  id: '/intake',
+  path: '/intake',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedReviewRoute = AuthenticatedReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedActivitiesIndexRoute =
@@ -80,6 +92,8 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/intake': typeof AuthenticatedIntakeRoute
+  '/review': typeof AuthenticatedReviewRoute
   '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
@@ -91,6 +105,8 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/intake': typeof AuthenticatedIntakeRoute
+  '/review': typeof AuthenticatedReviewRoute
   '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
@@ -104,6 +120,8 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/intake': typeof AuthenticatedIntakeRoute
+  '/_authenticated/review': typeof AuthenticatedReviewRoute
   '/_authenticated/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/_authenticated/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/_authenticated/master/buyers': typeof AuthenticatedMasterBuyersRoute
@@ -117,6 +135,8 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/dashboard'
+    | '/intake'
+    | '/review'
     | '/activities/$activityId'
     | '/activities/new'
     | '/master/buyers'
@@ -128,6 +148,8 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/dashboard'
+    | '/intake'
+    | '/review'
     | '/activities/$activityId'
     | '/activities/new'
     | '/master/buyers'
@@ -140,6 +162,8 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/_authenticated/dashboard'
+    | '/_authenticated/intake'
+    | '/_authenticated/review'
     | '/_authenticated/activities/$activityId'
     | '/_authenticated/activities/new'
     | '/_authenticated/master/buyers'
@@ -191,6 +215,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/intake': {
+      id: '/_authenticated/intake'
+      path: '/intake'
+      fullPath: '/intake'
+      preLoaderRoute: typeof AuthenticatedIntakeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/review': {
+      id: '/_authenticated/review'
+      path: '/review'
+      fullPath: '/review'
+      preLoaderRoute: typeof AuthenticatedReviewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/activities/': {
       id: '/_authenticated/activities/'
       path: '/activities'
@@ -231,6 +269,8 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedIntakeRoute: typeof AuthenticatedIntakeRoute
+  AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
   AuthenticatedActivitiesActivityIdRoute: typeof AuthenticatedActivitiesActivityIdRoute
   AuthenticatedActivitiesNewRoute: typeof AuthenticatedActivitiesNewRoute
   AuthenticatedMasterBuyersRoute: typeof AuthenticatedMasterBuyersRoute
@@ -240,6 +280,8 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedIntakeRoute: AuthenticatedIntakeRoute,
+  AuthenticatedReviewRoute: AuthenticatedReviewRoute,
   AuthenticatedActivitiesActivityIdRoute:
     AuthenticatedActivitiesActivityIdRoute,
   AuthenticatedActivitiesNewRoute: AuthenticatedActivitiesNewRoute,
