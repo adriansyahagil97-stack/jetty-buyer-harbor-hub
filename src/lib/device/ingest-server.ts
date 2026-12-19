@@ -96,6 +96,16 @@ export function rpcFromEnv(env: Record<string, string | undefined>): Rpc | null 
   return url && key ? postgrestRpc(url, key) : null;
 }
 
+// What the /api/device routes use. Runtime variables win; otherwise the build variables the web app
+// already uses (the same public URL and publishable key, never a secret key).
+export function rpcFromRuntime(): Rpc | null {
+  return rpcFromEnv({
+    SUPABASE_URL: process.env["SUPABASE_URL"] || import.meta.env["VITE_SUPABASE_URL"],
+    SUPABASE_PUBLISHABLE_KEY:
+      process.env["SUPABASE_PUBLISHABLE_KEY"] || import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
+  });
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
