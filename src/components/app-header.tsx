@@ -35,7 +35,10 @@ function WitaClock() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <time dateTime={now.toISOString()} className="hidden shrink-0 font-mono text-xs text-muted-foreground lg:block">
+    <time
+      dateTime={now.toISOString()}
+      className="hidden shrink-0 font-mono text-xs text-muted-foreground lg:block"
+    >
       {formatWita(now)}
     </time>
   );
@@ -70,7 +73,12 @@ function ReviewBell() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative shrink-0" aria-label={`Review Queue: ${open} item terbuka`}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative shrink-0"
+          aria-label={`Review Queue: ${open} item terbuka`}
+        >
           <Bell />
           {open > 0 ? (
             <span className="absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-destructive px-1 text-[11px] font-semibold leading-5 text-destructive-foreground">
@@ -88,7 +96,9 @@ function ReviewBell() {
               ? "Tidak ada item yang menunggu pemeriksaan."
               : `${open} item menunggu pemeriksaan.`}
         </p>
-        <p className="mt-2 text-xs text-muted-foreground">Halaman Review Queue tersedia pada tahap berikutnya.</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Halaman Review Queue tersedia pada tahap berikutnya.
+        </p>
       </PopoverContent>
     </Popover>
   );
@@ -117,14 +127,18 @@ export function AppHeader({
   }
 
   return (
-    <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-background/95 px-3 sm:gap-3 sm:px-5">
+    <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-background px-3 sm:gap-3 sm:px-5">
       <SidebarTrigger aria-label="Buka atau tutup menu" className="shrink-0" />
       <Trail trail={trail} />
       <WitaClock />
       {can(roles, "review") ? <ReviewBell /> : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="max-w-40 shrink-0 gap-2 px-2 sm:max-w-56" aria-label="Menu akun">
+          <Button
+            variant="ghost"
+            className="max-w-40 shrink-0 gap-2 px-2 sm:max-w-56"
+            aria-label="Menu akun"
+          >
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary font-display text-sm font-semibold uppercase text-primary-foreground">
               {displayName.slice(0, 1)}
             </span>
