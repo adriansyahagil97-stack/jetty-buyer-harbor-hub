@@ -26,5 +26,5 @@ psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0005_mes
 psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_intake.sql | grep -E '\|f\||^[0-9]+\|[0-9]+\|[0-9]+$'
 ```
 
-Expected last line: `57|0|57`. Use a fresh database for each test file (`dbtest.sql` also passes with 0005
+Expected last line: `59|0|59`. Use a fresh database for each test file (`dbtest.sql` also passes with 0005
 applied: `80|0|80`). Applying 0005 a second time must not fail.

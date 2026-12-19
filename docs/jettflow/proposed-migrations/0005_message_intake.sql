@@ -241,6 +241,10 @@ begin
         end;
       end if;
       if v_date is null then v_reasons := v_reasons || public._intake_reason('TANGGAL_TIDAK_VALID', v_date_text); end if;
+    elsif p_msg.sent_at is null then
+      -- Shared or forwarded text carries no send time: without a written date the day is unknown.
+      v_reasons := v_reasons || public._intake_reason('TANGGAL_TIDAK_PASTI',
+        'Tanggal tidak tertulis dan waktu kirim pesan tidak diketahui');
     else
       v_date := (p_ref at time zone 'Asia/Makassar')::date;
     end if;

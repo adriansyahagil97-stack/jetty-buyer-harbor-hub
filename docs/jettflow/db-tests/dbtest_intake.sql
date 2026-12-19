@@ -184,6 +184,17 @@ select set_config('request.jwt.claim.sub', :K1, false);
 select t.expect_err('internal step not callable directly', 'select public._apply_extraction_item(null, now(), 0, ''{}'')', 'permission denied');
 select t.expect_err('events still cannot be inserted directly', format('insert into public.activity_events (activity_id, event_type, occurred_at) values (%L, %L, now())', :'act', 'COMP'), 'permission denied');
 
+-- ===== shared from WhatsApp (send time unknown) =====
+select public.submit_incoming_message(E'[UJI] BG UJI BG 01\n15:00 Stop Loading hujan', 'SHARE', 'OTHER', null, null, null, true, null) as sh1 \gset
+select public.submit_incoming_message(E'[UJI] BG UJI BG 01\n15:00 Stop Loading hujan', 'SHARE', 'OTHER', null, null, null, true, null) as sh2 \gset
+select t.ok('shared message stored once with channel SHARE and no send time',
+  (:'sh2'::jsonb ->> 'duplicate') = 'true' and (:'sh1'::jsonb ->> 'id') = (:'sh2'::jsonb ->> 'id')
+  and (select channel = 'SHARE' and sent_at is null from public.incoming_messages where id = (:'sh1'::jsonb ->> 'id')::uuid));
+select public.apply_message_extraction((:'sh1'::jsonb ->> 'id')::uuid, 'test',
+  jsonb_build_array(t.item('STOP_LOADING', '15:00', '15:00 Stop Loading hujan', '{"bg":"UJI BG 01","reason":"hujan","date":null}'))) as sh3 \gset
+select t.ok('no written date and no send time: review, the day is not guessed',
+  t.status_of(:'sh3'::jsonb, 0) = 'REVIEW' and t.codes_of(:'sh3'::jsonb, 0) like '%TANGGAL_TIDAK_PASTI%', :'sh3');
+
 -- ===== AI usage limits =====
 select t.ok('AI reader off by default', public.reserve_ai_reading() = false);
 reset role;

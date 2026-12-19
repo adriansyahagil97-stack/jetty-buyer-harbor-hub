@@ -87,6 +87,25 @@ describe("Pesan Masuk page", () => {
     expect(submitMessage).not.toHaveBeenCalled();
   });
 
+  it("processes a message shared from WhatsApp at once, through the same pipeline, as channel SHARE", async () => {
+    submitMessage.mockResolvedValue(outcome);
+    localStorage.setItem(
+      "jettyflow.pending-share",
+      JSON.stringify({ text: "[UJI] BG UJI BG 01\n08:30 Alongside", at: Date.now() }),
+    );
+    renderPage();
+    await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
+    expect(submitMessage.mock.calls[0]?.[0]).toMatchObject({
+      channel: "SHARE",
+      text: "[UJI] BG UJI BG 01\n08:30 Alongside",
+      sentAt: null,
+      isTest: true,
+    });
+    expect(screen.getByText("Pesan dari Bagikan")).toBeTruthy();
+    expect(localStorage.getItem("jettyflow.pending-share")).toBeNull();
+    expect(await screen.findByText("1 tercatat · 1 perlu review")).toBeTruthy();
+  });
+
   it("fills the box from a test sample", () => {
     renderPage();
     fireEvent.click(screen.getByText("Sandar (A/S)"));
