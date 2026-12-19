@@ -79,6 +79,7 @@ Database Preview (`zlwlfngsjnwqhcwslggn`, terpisah dari produksi):
 - Administrator pertama = email pemilik (aturan dari migration `0002`).
 - Usulan `0005` (penerimaan pesan) diterapkan 19-12-2026. Pembaca AI mati (`app_settings.ai_reader`).
   Data uji `[UJI]` / `UJI BG 02` dari uji ujung-ke-ujung ada di sini. Lihat `docs/jettflow/message-intake.md`.
+- Usulan `0006` (keputusan Review Queue) diterapkan 19-12-2026.
 
 ## Riwayat
 

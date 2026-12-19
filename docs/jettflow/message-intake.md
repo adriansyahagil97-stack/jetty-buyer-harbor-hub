@@ -45,8 +45,20 @@ Semua di `apply_message_extraction` (migration usulan `0005`), diuji di `db-test
 - **Pesan Masuk** (`/intake`, peran operator): tempel pesan, isi waktu kirim (WITA), centang "Pesan uji",
   lalu lihat hasil per kejadian (Tercatat / Duplikat / Perlu review beserta alasannya). Ada contoh pesan uji
   `[UJI]`. Pesan yang dibagikan dari WhatsApp diproses otomatis (lihat bagian Bagikan).
-- **Review Queue** (`/review`, Admin/Coordinator): daftar pesan yang ragu, alasannya, kutipan, pesan asli,
-  dan kandidat aktivitas. Untuk sekarang **hanya baca**. Tombol menyetujui atau menolak dibuat di tahap 3.
+- **Review Queue** (`/review`): daftar pesan yang ragu, dengan alasan, kutipan, pesan asli, dan kandidat
+  aktivitas. Administrator dan Coordinator memutuskan setiap item (migration usulan `0006`,
+  `resolve_review_task`):
+  - **Setujui**: catat persis seperti terbaca, pada aktivitas yang dipilih.
+  - **Ubah**: perbaiki jenis, tanggal, jam, alasan, Gunung, atau aktivitas (untuk ARV: BG, TB, perusahaan,
+    jetty), lalu catat. Alasan wajib diisi.
+  - **Tolak**: tidak ada yang dicatat. Alasan wajib diisi.
+
+  Pencatatan tetap lewat `create_activity` / `add_activity_event`. Kalau aturan menolak (misalnya event
+  sudah ada), tidak ada yang berubah dan item tetap terbuka. Data tersimpan tidak pernah ditimpa dari sini.
+  Setiap keputusan menyimpan siapa, kapan, nilai terbaca, nilai akhir, dan alasan, dan tercatat di audit log
+  (`audit_logs`, data sebelum dan sesudah). Antrean tidak bisa diubah langsung, hanya lewat fungsi ini.
+  Bagian "Sudah diputuskan" menampilkan riwayatnya.
+
 - Timeline aktivitas menandai event dari pesan dengan "Tercatat otomatis dari pesan masuk".
 
 ## Bagikan dari WhatsApp Android (Web Share Target)

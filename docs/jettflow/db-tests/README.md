@@ -1,4 +1,4 @@
-# Database tests for migrations 0004 and 0005
+# Database tests for migrations 0004, 0005 and 0006
 
 These tests run on a throw-away local PostgreSQL (16), never on the live backend.
 `harness.sql` creates a minimal stand-in for Supabase (`auth.users`, `auth.uid()`, roles `anon`, `authenticated`, `service_role`).
@@ -28,3 +28,14 @@ psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_intake.sql | grep -E '
 
 Expected last line: `59|0|59`. Use a fresh database for each test file (`dbtest.sql` also passes with 0005
 applied: `80|0|80`). Applying 0005 a second time must not fail.
+
+## Review Queue decisions (proposed migration 0006)
+
+On a fresh database with 0000–0005 applied, apply 0006 and run:
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0006_review_decisions.sql
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_review.sql | grep -E '\|f\||^[0-9]+\|[0-9]+\|[0-9]+$'
+```
+
+Expected last line: `23|0|23`. With 0006 applied, `dbtest_intake.sql` (59) and `dbtest.sql` (80) still pass.

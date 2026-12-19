@@ -42,3 +42,68 @@ export function firstLine(text: string, max = 80): string {
       .find((part) => part !== "" && !/^\[(?:uji|test)\]$/i.test(part)) ?? "";
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
+
+// ---------- Review Queue ----------
+export const DECISION_LABELS: Record<string, string> = {
+  APPROVE: "Disetujui",
+  EDIT: "Diubah lalu dicatat",
+  REJECT: "Ditolak",
+};
+
+// Same normalisation as the database (norm_name): upper case, no leading BG/TB, letters and digits only.
+export function normName(value: string | null | undefined): string {
+  return (value ?? "")
+    .toUpperCase()
+    .replace(/^\s*(BG|TB)\b\.?\s*/, "")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim();
+}
+
+type ItemLike = {
+  event_type?: string | null;
+  time?: string | null;
+  date?: string | null;
+  bg?: string | null;
+  jetty?: string | null;
+  reason?: string | null;
+  gunung?: number | null;
+};
+
+// "jam 10:15, tanggal 19-12-2026, BG UJI BG 01, alasan hujan"
+export function itemSummary(item: ItemLike | null | undefined): string {
+  if (!item) return "";
+  const date =
+    item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+      ? item.date.split("-").reverse().join("-")
+      : item.date;
+  return [
+    item.time ? `jam ${item.time}` : null,
+    date ? `tanggal ${date}` : "tanggal tidak tertulis",
+    item.bg ? `BG ${item.bg}` : null,
+    item.jetty ? `Jetty ${item.jetty}` : null,
+    item.reason ? `alasan ${item.reason}` : null,
+    item.gunung ? `Gunung ${item.gunung}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+type ActivityOption = { id: string; bg_name: string; status: string };
+
+// The activity the item most likely belongs to: the one the database linked, the only candidate, or the
+// active activity with exactly the barge name that was read. Otherwise none: the reviewer chooses.
+export function suggestedActivityId(
+  review: {
+    activity_id: string | null;
+    candidate_activity_ids: string[];
+    proposed_item: ItemLike | null;
+  },
+  activities: readonly ActivityOption[],
+): string | null {
+  if (review.activity_id) return review.activity_id;
+  if (review.candidate_activity_ids.length === 1) return review.candidate_activity_ids[0] ?? null;
+  const bg = normName(review.proposed_item?.bg);
+  if (!bg) return null;
+  const matches = activities.filter((a) => a.status === "ACTIVE" && normName(a.bg_name) === bg);
+  return matches.length === 1 ? (matches[0]?.id ?? null) : null;
+}

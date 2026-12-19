@@ -59,7 +59,9 @@ function renderPage(text = "") {
 }
 
 describe("Pesan Masuk page", () => {
-  beforeEach(() => submitMessage.mockReset());
+  beforeEach(() => {
+    submitMessage.mockReset();
+  });
 
   it("sends the pasted text as a test message with the send time, and shows each outcome", async () => {
     submitMessage.mockResolvedValue(outcome);
