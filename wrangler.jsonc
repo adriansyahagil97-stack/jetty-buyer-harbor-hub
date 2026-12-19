@@ -2,8 +2,12 @@
 // This Worker is the PREVIEW only: Cloudflare Workers Builds deploys it from the `dev` branch, and other
 // branches get their own preview URL. Production is not deployed from here without the owner's approval.
 // The name must match the Worker created in the Cloudflare dashboard.
-// Supabase values are NOT set here: they are build and runtime variables in the Cloudflare dashboard
+// Supabase values are NOT set here: they are build variables in the Cloudflare dashboard
 // (see README.md, "Preview di Cloudflare").
 {
   "name": "jettyflow-preview",
+  // https://jettyflow-preview.<account>.workers.dev, the link opened on the phone.
+  "workers_dev": true,
+  // A separate link per branch / version for trying a change before it reaches `dev`.
+  "preview_urls": true,
 }
