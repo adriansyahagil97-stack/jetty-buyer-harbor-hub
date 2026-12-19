@@ -15,7 +15,8 @@ import {
 import type { AppRole } from "@/lib/account";
 import { can, type Capability } from "@/lib/permissions";
 
-export type NavPath = "/dashboard" | "/activities" | "/master/buyers" | "/master/jetties";
+export type NavPath =
+  "/dashboard" | "/activities" | "/intake" | "/review" | "/master/buyers" | "/master/jetties";
 // An item without `to` has no page yet and is shown switched off.
 export type NavItem = { label: string; icon: LucideIcon; needs: Capability | null; to?: NavPath };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -27,8 +28,8 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Beranda", icon: LayoutDashboard, needs: null, to: "/dashboard" },
       { label: "Aktivitas", icon: Ship, needs: "view", to: "/activities" },
       { label: "Rencana Kedatangan", icon: CalendarClock, needs: "view" },
-      { label: "Pesan Masuk", icon: MessageSquareText, needs: "operate" },
-      { label: "Review Queue", icon: ClipboardCheck, needs: "review" },
+      { label: "Pesan Masuk", icon: MessageSquareText, needs: "operate", to: "/intake" },
+      { label: "Review Queue", icon: ClipboardCheck, needs: "review", to: "/review" },
     ],
   },
   {

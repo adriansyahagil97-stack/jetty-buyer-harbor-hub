@@ -229,6 +229,11 @@ export function ActivityDetailPage({
                             Dihitung otomatis dari A/S
                           </p>
                         ) : null}
+                        {event.source === "AI" ? (
+                          <p className="text-xs text-muted-foreground">
+                            Tercatat otomatis dari pesan masuk
+                          </p>
+                        ) : null}
                         {event.source_text ? (
                           <p className="text-sm text-muted-foreground">{event.source_text}</p>
                         ) : null}

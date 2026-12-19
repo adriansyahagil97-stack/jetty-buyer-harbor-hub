@@ -1,8 +1,9 @@
 # JETTYFLOW — Rancangan sistem otomatis (penerimaan pesan → event → laporan)
 
-Status: **rancangan, belum dibangun.** Belum ada bagian yang otomatis. Sistem boleh disebut otomatis
-hanya setelah alur "pesan masuk → event tersimpan → Daily Activity Report" lulus uji nyata di
-database Preview (lihat bagian 8).
+Status (19-12-2026): **tahap 1–2 jalur tempel pesan sudah dibangun dan lulus uji di Preview**. Lihat
+`message-intake.md` dan `bukti/2026-12-19-intake-preview.md`. Pembaca AI dibuat tetapi mati (menunggu
+persetujuan biaya). WhatsApp, Bagikan Android, dan tombol keputusan di Review Queue belum dibangun, jadi sistem
+**belum otomatis penuh** (lihat bagian 6 dan 8).
 
 Tanggal audit: 19-12-2026, branch `dev` (`5e12c5c`).
 

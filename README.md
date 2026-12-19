@@ -77,6 +77,8 @@ Database Preview (`zlwlfngsjnwqhcwslggn`, terpisah dari produksi):
 - Auth → URL Configuration: Site URL = link Preview `dev`, Redirect URLs = link Preview `dev` dan
   `https://*-jettyflow-preview.adriansyahagil97.workers.dev/**`.
 - Administrator pertama = email pemilik (aturan dari migration `0002`).
+- Usulan `0005` (penerimaan pesan) diterapkan 19-12-2026. Pembaca AI mati (`app_settings.ai_reader`).
+  Data uji `[UJI]` / `UJI BG 02` dari uji ujung-ke-ujung ada di sini. Lihat `docs/jettflow/message-intake.md`.
 
 ## Riwayat
 
