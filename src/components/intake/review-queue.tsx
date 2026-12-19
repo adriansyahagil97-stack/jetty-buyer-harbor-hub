@@ -1,61 +1,126 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, History } from "lucide-react";
+import { useState } from "react";
 
 import { EmptyState } from "@/components/data-states";
+import { ReviewDecisionDialog } from "@/components/intake/review-decision-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { eventTypeLabel } from "@/lib/intake/display";
-import { openReviewsQuery, type ReviewRow } from "@/lib/intake/intake-api";
+import { Button } from "@/components/ui/button";
+import { activitiesQuery, referenceQuery, type ActivityRow } from "@/lib/activity-api";
+import {
+  DECISION_LABELS,
+  eventTypeLabel,
+  itemSummary,
+  suggestedActivityId,
+} from "@/lib/intake/display";
+import {
+  decidedReviewsQuery,
+  openReviewsQuery,
+  type DecidedRow,
+  type ReviewDecision,
+  type ReviewRow,
+} from "@/lib/intake/intake-api";
 import { reasonLabel } from "@/lib/intake/types";
 import { formatWitaDateTime } from "@/lib/wita";
 
-// Read-only for now: shows what the system did not dare to record and why. Deciding an item
-// (link to an activity, correct and record, or reject) is the next step and will go through the
-// same database rules, never a direct table edit.
-export function ReviewQueuePage() {
+// Doubtful items from incoming messages. Nothing is recorded until an Administrator or Coordinator
+// decides; every decision goes through resolve_review_task (migration 0006) and the same rules as
+// everything else, and is kept in the audit log.
+export function ReviewQueuePage({ canDecide }: { canDecide: boolean }) {
   const { data: reviews } = useSuspenseQuery(openReviewsQuery());
+  const { data: decided } = useSuspenseQuery(decidedReviewsQuery());
+  const { data: activities } = useSuspenseQuery(activitiesQuery());
+  const { data: reference } = useSuspenseQuery(referenceQuery());
+  const [open, setOpen] = useState<{ review: ReviewRow; decision: ReviewDecision } | null>(null);
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         eyebrow="Operasional"
         title="Review Queue"
-        description="Pesan yang tidak cukup jelas untuk dicatat otomatis. Tidak ada data yang diubah sampai ada keputusan."
+        description="Pesan yang tidak cukup jelas untuk dicatat otomatis. Tidak ada data yang berubah sampai ada keputusan."
       />
-      {reviews.length === 0 ? (
-        <EmptyState icon={ClipboardCheck} title="Tidak ada yang perlu direview" />
-      ) : (
-        <ul className="space-y-3">
-          {reviews.map((review) => (
-            <ReviewCard key={review.id} review={review} />
-          ))}
-        </ul>
-      )}
+      {!canDecide ? (
+        <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">
+          Keputusan hanya dapat diambil oleh Administrator atau Coordinator.
+        </p>
+      ) : null}
+
+      <section className="space-y-3">
+        <h2 className="font-display text-xl font-semibold">Perlu keputusan ({reviews.length})</h2>
+        {reviews.length === 0 ? (
+          <EmptyState icon={ClipboardCheck} title="Tidak ada yang perlu direview" />
+        ) : (
+          <ul className="space-y-3">
+            {reviews.map((review) => (
+              <ReviewCard
+                key={review.id}
+                review={review}
+                activities={activities}
+                onDecide={canDecide ? (decision) => setOpen({ review, decision }) : null}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-xl font-semibold">Sudah diputuskan</h2>
+        {decided.length === 0 ? (
+          <EmptyState icon={History} title="Belum ada keputusan" />
+        ) : (
+          <ul className="space-y-2">
+            {decided.map((row) => (
+              <DecidedCard key={row.id} row={row} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {open ? (
+        <ReviewDecisionDialog
+          review={open.review}
+          decision={open.decision}
+          activities={activities}
+          companies={reference.companies}
+          jetties={reference.jetties}
+          suggestedActivity={suggestedActivityId(open.review, activities)}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
     </div>
   );
 }
 
-function ReviewCard({ review }: { review: ReviewRow }) {
+function ReviewCard({
+  review,
+  activities,
+  onDecide,
+}: {
+  review: ReviewRow;
+  activities: readonly ActivityRow[];
+  onDecide: ((decision: ReviewDecision) => void) | null;
+}) {
   const proposed = review.proposed_item ?? {};
-  const read = [
-    proposed.time ? `jam ${proposed.time}` : null,
-    proposed.date ? `tanggal ${proposed.date}` : null,
-    proposed.bg ? `BG ${proposed.bg}` : null,
-    proposed.jetty ? `Jetty ${proposed.jetty}` : null,
-    proposed.reason ? `alasan ${proposed.reason}` : null,
-    proposed.gunung ? `Gunung ${proposed.gunung}` : null,
-  ].filter(Boolean);
+  const candidates = review.candidate_activity_ids
+    .map((id) => activities.find((activity) => activity.id === id))
+    .filter((activity): activity is ActivityRow => activity !== undefined);
   return (
     <li className="space-y-2 rounded-lg border bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge tone="attention">Perlu review</StatusBadge>
         {review.message?.is_test ? <StatusBadge tone="inactive">UJI</StatusBadge> : null}
+        {review.message?.channel === "SHARE" ? (
+          <StatusBadge tone="inactive">Bagikan</StatusBadge>
+        ) : null}
         <span className="font-medium">{eventTypeLabel(proposed.event_type)}</span>
         <span className="font-mono text-xs text-muted-foreground">
           masuk {formatWitaDateTime(review.created_at)}
         </span>
       </div>
-      {read.length ? <p className="text-sm">Terbaca: {read.join(", ")}</p> : null}
+      <p className="text-sm">Terbaca: {itemSummary(proposed)}</p>
       <ul className="list-disc pl-5 text-sm text-muted-foreground">
         {review.reasons.map((reason, index) => (
           <li key={`${reason.code}-${index}`}>{reasonLabel(reason)}</li>
@@ -74,20 +139,64 @@ function ReviewCard({ review }: { review: ReviewRow }) {
           </pre>
         </details>
       ) : null}
-      {review.candidate_activity_ids.length ? (
+      {candidates.length ? (
         <p className="flex flex-wrap gap-x-3 text-sm">
           <span className="text-muted-foreground">Kemungkinan aktivitas:</span>
-          {review.candidate_activity_ids.map((id, index) => (
+          {candidates.map((activity) => (
             <Link
-              key={id}
+              key={activity.id}
               to="/activities/$activityId"
-              params={{ activityId: id }}
+              params={{ activityId: activity.id }}
               className="text-primary underline-offset-4 hover:underline"
             >
-              Aktivitas {index + 1}
+              {activity.bg_name}
             </Link>
           ))}
         </p>
+      ) : null}
+      {onDecide ? (
+        <div className="grid grid-cols-3 gap-2 pt-1">
+          <Button type="button" size="sm" onClick={() => onDecide("APPROVE")}>
+            Setujui
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => onDecide("EDIT")}>
+            Ubah
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => onDecide("REJECT")}>
+            Tolak
+          </Button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function DecidedCard({ row }: { row: DecidedRow }) {
+  const edited = row.decision === "EDIT";
+  return (
+    <li className="space-y-1 rounded-lg border bg-card px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge tone={row.status === "REJECTED" ? "inactive" : "active"}>
+          {DECISION_LABELS[row.decision ?? ""] ?? row.status}
+        </StatusBadge>
+        <span className="font-medium">
+          {eventTypeLabel((row.final_item ?? row.proposed_item)?.event_type)}
+        </span>
+      </div>
+      <p className="text-muted-foreground">
+        {row.decided_by_name ?? "—"} · {row.resolved_at ? formatWitaDateTime(row.resolved_at) : ""}
+      </p>
+      <p>Terbaca: {itemSummary(row.proposed_item)}</p>
+      {edited ? <p>Dicatat: {itemSummary(row.final_item)}</p> : null}
+      {row.resolution_note ? <p>Alasan: {row.resolution_note}</p> : null}
+      {row.resolved_activity_id ? (
+        <Link
+          to="/activities/$activityId"
+          params={{ activityId: row.resolved_activity_id }}
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          Buka aktivitas
+        </Link>
       ) : null}
     </li>
   );
