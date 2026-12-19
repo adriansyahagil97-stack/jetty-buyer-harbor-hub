@@ -39,3 +39,22 @@ psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_review.sql | grep -E '
 ```
 
 Expected last line: `23|0|23`. With 0006 applied, `dbtest_intake.sql` (59) and `dbtest.sql` (80) still pass.
+
+## Android receiver devices (proposed migration 0007)
+
+On a fresh database with 0000–0006 applied, apply 0007 (twice, to prove it re-runs) and run:
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0007_android_receiver.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0007_android_receiver.sql
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_device.sql | grep -E '\|f\||^[0-9]+\|[0-9]+\|[0-9]+$'
+```
+
+Expected last line: `49|0|49`. These checks cover:
+
+- private chats and other groups are never stored;
+- signatures, stale requests and replays are refused;
+- the [UJI]-only rule and group id pinning;
+- shadow mode, cut messages, the heartbeat whitelist, revocation and deletion of test data.
+
+With 0007 applied, `dbtest.sql` (80), `dbtest_intake.sql` (59) and `dbtest_review.sql` (23) still pass.

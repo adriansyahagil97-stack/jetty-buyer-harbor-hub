@@ -91,6 +91,10 @@ JETTYFLOW bisa dipasang di Android sebagai aplikasi (PWA) dan muncul di menu **B
 
 Untuk WhatsApp, `runIntake` yang sama dipanggil dari server. Tidak ada scraping WhatsApp Web atau Baileys.
 
+**HP penerima (Tahap 0, uji saja):** aplikasi Android `JETTYFLOW Penerima` membaca notifikasi grup WhatsApp
+Business `[UJI]` di HP cadangan dan mengirimnya ke `/api/device/push` (`channel = 'ANDROID'`). Jalurnya sama:
+pesan asli disimpan, lalu `apply_message_extraction`. Lihat `android-penerima.md`.
+
 ## Pembaca AI: biaya dan pengendalian (perlu persetujuan sebelum diaktifkan)
 
 Sudah dibuat (`claude-reader.ts`) dan diuji dengan klien tiruan. **Belum pernah memanggil API berbayar.**
