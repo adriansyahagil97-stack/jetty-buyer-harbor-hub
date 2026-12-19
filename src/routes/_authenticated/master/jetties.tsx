@@ -1,14 +1,11 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import {
-  MasterDataError,
-  MasterDataNotFound,
-  MasterDataPage,
-  MasterDataPending,
-} from "@/components/master-data-page";
+import { PageError, PageNotFound } from "@/components/data-states";
+import { MasterDataPage, MasterDataPending } from "@/components/master-data-page";
 import { accountQuery } from "@/lib/account";
 import { masterQuery, validateMasterSearch } from "@/lib/master-data";
+import { can } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/master/jetties")({
   validateSearch: validateMasterSearch,
@@ -26,8 +23,8 @@ export const Route = createFileRoute("/_authenticated/master/jetties")({
   loader: ({ context }) => context.queryClient.ensureQueryData(masterQuery("jetty")),
   component: Page,
   pendingComponent: MasterDataPending,
-  errorComponent: MasterDataError,
-  notFoundComponent: MasterDataNotFound,
+  errorComponent: PageError,
+  notFoundComponent: PageNotFound,
 });
 
 function Page() {
@@ -40,7 +37,7 @@ function Page() {
     <MasterDataPage
       kind="jetty"
       description="Kelola daftar Jetty yang digunakan dalam operasional tongkang."
-      isAdmin={account.roles.includes("admin")}
+      isAdmin={can(account.roles, "manageMaster")}
       search={search}
       onSearchChange={(next) => void navigate({ to: ".", search: next, replace: true })}
     />

@@ -1,24 +1,21 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import {
-  MasterDataError,
-  MasterDataNotFound,
-  MasterDataPage,
-  MasterDataPending,
-} from "@/components/master-data-page";
+import { PageError, PageNotFound } from "@/components/data-states";
+import { MasterDataPage, MasterDataPending } from "@/components/master-data-page";
 import { accountQuery } from "@/lib/account";
 import { masterQuery, validateMasterSearch } from "@/lib/master-data";
+import { can } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/master/buyers")({
   validateSearch: validateMasterSearch,
   head: () => ({
     meta: [
-      { title: "Buyer — JETTYFLOW" },
-      { name: "description", content: "Kelola daftar Buyer yang digunakan dalam operasional jetty dan tongkang." },
+      { title: "Perusahaan — JETTYFLOW" },
+      { name: "description", content: "Kelola daftar Perusahaan yang dilayani dalam operasional jetty dan tongkang." },
       { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Buyer — JETTYFLOW" },
-      { property: "og:description", content: "Kelola daftar Buyer yang digunakan dalam operasional jetty dan tongkang." },
+      { property: "og:title", content: "Perusahaan — JETTYFLOW" },
+      { property: "og:description", content: "Kelola daftar Perusahaan yang dilayani dalam operasional jetty dan tongkang." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -26,8 +23,8 @@ export const Route = createFileRoute("/_authenticated/master/buyers")({
   loader: ({ context }) => context.queryClient.ensureQueryData(masterQuery("buyer")),
   component: Page,
   pendingComponent: MasterDataPending,
-  errorComponent: MasterDataError,
-  notFoundComponent: MasterDataNotFound,
+  errorComponent: PageError,
+  notFoundComponent: PageNotFound,
 });
 
 function Page() {
@@ -39,8 +36,8 @@ function Page() {
   return (
     <MasterDataPage
       kind="buyer"
-      description="Kelola daftar Buyer yang digunakan dalam operasional jetty dan tongkang."
-      isAdmin={account.roles.includes("admin")}
+      description="Kelola daftar Perusahaan yang dilayani dalam operasional jetty dan tongkang."
+      isAdmin={can(account.roles, "manageMaster")}
       search={search}
       onSearchChange={(next) => void navigate({ to: ".", search: next, replace: true })}
     />

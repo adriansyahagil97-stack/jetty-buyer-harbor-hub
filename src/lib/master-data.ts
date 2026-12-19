@@ -18,7 +18,7 @@ export type FieldErrors = Partial<Record<MasterField, string>>;
 export type MasterStatus = "aktif" | "nonaktif";
 export type MasterSearch = { q?: string; status?: MasterStatus };
 
-export const MASTER_LABEL: Record<MasterKind, string> = { buyer: "Buyer", jetty: "Jetty" };
+export const MASTER_LABEL: Record<MasterKind, string> = { buyer: "Perusahaan", jetty: "Jetty" };
 
 export function validateMasterSearch(search: Record<string, unknown>): MasterSearch {
   const out: MasterSearch = {};

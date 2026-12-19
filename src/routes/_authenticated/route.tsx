@@ -4,6 +4,7 @@ import {
   Outlet,
   createFileRoute,
   redirect,
+  useLocation,
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { accountQuery } from "@/lib/account";
+import { breadcrumbFor } from "@/lib/navigation";
 
 // Client-only gate: the session lives in the browser, so the server cannot check it.
 export const Route = createFileRoute("/_authenticated")({
@@ -32,12 +34,18 @@ export const Route = createFileRoute("/_authenticated")({
 function AppLayout() {
   const { user } = Route.useRouteContext();
   const { data: account } = useSuspenseQuery(accountQuery(user.id));
+  const { pathname } = useLocation();
 
   return (
     <SidebarProvider>
-      <AppSidebar />
+      <AppSidebar roles={account.roles} />
       <SidebarInset className="min-w-0">
-        <AppHeader fullName={account.fullName} email={account.email || user.email} roles={account.roles} />
+        <AppHeader
+          fullName={account.fullName}
+          email={account.email || user.email}
+          roles={account.roles}
+          trail={breadcrumbFor(pathname)}
+        />
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8">
           <Outlet />
         </main>

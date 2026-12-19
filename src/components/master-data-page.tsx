@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { Pencil, Plus, Power, PowerOff, Search, SearchX, X } from "lucide-react";
+import { Pencil, Plus, Power, PowerOff, Search, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -14,6 +13,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { EmptyState } from "@/components/data-states";
+import { MobileCard, MobileCardList } from "@/components/mobile-card-list";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,20 +61,13 @@ import {
   type MasterRow,
   type MasterSearch,
 } from "@/lib/master-data";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { WITA_LABEL, formatWitaDateTime } from "@/lib/wita";
 
 const EMPTY_FORM: MasterFormInput = { code: "", number: "", name: "", is_active: true };
 
-function StatusBadge({ active }: { active: boolean }) {
-  return active ? (
-    <Badge variant="outline" className="border-primary/30 bg-accent text-accent-foreground">
-      Aktif
-    </Badge>
-  ) : (
-    <Badge variant="outline" className="bg-muted text-muted-foreground">
-      Nonaktif
-    </Badge>
-  );
+function ActiveBadge({ active }: { active: boolean }) {
+  return <StatusBadge tone={active ? "active" : "inactive"}>{active ? "Aktif" : "Nonaktif"}</StatusBadge>;
 }
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
@@ -99,6 +95,7 @@ export function MasterDataPage({
   const label = MASTER_LABEL[kind];
   const hasNumber = kind === "jetty";
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
   const { data: rows } = useSuspenseQuery(masterQuery(kind));
 
   const [text, setText] = useState(search.q ?? "");
@@ -183,27 +180,59 @@ export function MasterDataPage({
     save.mutate({ id, values: parsed.values });
   }
 
-  const columns = (hasNumber ? 5 : 4) + (isAdmin ? 1 : 0);
+  function rowActions(row: MasterRow) {
+    return (
+      <>
+        <Button variant="outline" size="sm" onClick={() => openForm(row)} aria-label={`Ubah ${row.code}`}>
+          <Pencil />
+          Ubah
+        </Button>
+        {row.is_active ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-destructive hover:text-destructive"
+            onClick={() => setDeactivating(row)}
+            aria-label={`Nonaktifkan ${row.code}`}
+          >
+            <PowerOff />
+            Nonaktifkan
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={toggle.isPending}
+            onClick={() => toggle.mutate({ row, active: true })}
+            aria-label={`Aktifkan ${row.code}`}
+          >
+            <Power />
+            Aktifkan
+          </Button>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
-        <div className="min-w-0">
-          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Data Master</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-wide sm:text-4xl">{label}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        </div>
-        {isAdmin ? (
-          <Button onClick={() => openForm("new")} className="shrink-0">
-            <Plus />
-            Tambah {label}
-          </Button>
-        ) : (
-          <Badge variant="outline" className="shrink-0 text-muted-foreground">
-            Hanya lihat
-          </Badge>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="Data Master"
+        title={label}
+        description={description}
+        action={
+          isAdmin ? (
+            <Button onClick={() => openForm("new")}>
+              <Plus />
+              <span className="sr-only sm:not-sr-only">Tambah {label}</span>
+            </Button>
+          ) : (
+            <Badge variant="outline" className="text-muted-foreground">
+              Hanya lihat
+            </Badge>
+          )
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <SummaryCard label={`Total ${label}`} value={rows.length} />
@@ -255,91 +284,75 @@ export function MasterDataPage({
         </Button>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-32">Kode</TableHead>
-              {hasNumber ? <TableHead className="w-24">Nomor</TableHead> : null}
-              <TableHead>Nama</TableHead>
-              <TableHead className="w-28">Status</TableHead>
-              <TableHead className="w-44 whitespace-nowrap">Dibuat</TableHead>
-              {isAdmin ? <TableHead className="w-56 text-right">Aksi</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.length === 0 ? (
+      {visible.length === 0 ? (
+        <div className="rounded-lg border bg-card">
+          <EmptyState
+            title={rows.length === 0 ? `Belum ada data ${label}` : `Tidak ada ${label} yang cocok`}
+            description={
+              rows.length === 0
+                ? isAdmin
+                  ? `Tekan "Tambah ${label}" untuk membuat data pertama.`
+                  : "Data akan muncul setelah ditambahkan oleh Administrator."
+                : "Ubah kata pencarian atau hapus filter."
+            }
+          />
+        </div>
+      ) : isMobile ? (
+        <MobileCardList label={`Daftar ${label}`}>
+          {visible.map((row) => (
+            <MobileCard
+              key={row.id}
+              code={row.code}
+              title={row.name}
+              muted={!row.is_active}
+              badge={<ActiveBadge active={row.is_active} />}
+              fields={[
+                ...(hasNumber ? [{ label: "Nomor", value: <span className="tabular-nums">{row.number}</span> }] : []),
+                {
+                  label: "Dibuat",
+                  value: <span className="font-mono text-xs">{formatWitaDateTime(row.created_at)}</span>,
+                },
+              ]}
+              actions={isAdmin ? rowActions(row) : undefined}
+            />
+          ))}
+        </MobileCardList>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border bg-card">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={columns} className="py-14 text-center">
-                  <SearchX className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-                  <p className="mt-3 font-medium">
-                    {rows.length === 0 ? `Belum ada data ${label}` : `Tidak ada ${label} yang cocok`}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {rows.length === 0
-                      ? isAdmin
-                        ? `Tekan "Tambah ${label}" untuk membuat data pertama.`
-                        : "Data akan muncul setelah ditambahkan oleh Administrator."
-                      : "Ubah kata pencarian atau hapus filter."}
-                  </p>
-                </TableCell>
+                <TableHead className="w-32">Kode</TableHead>
+                {hasNumber ? <TableHead className="w-24">Nomor</TableHead> : null}
+                <TableHead>Nama</TableHead>
+                <TableHead className="w-28">Status</TableHead>
+                <TableHead className="w-44 whitespace-nowrap">Dibuat</TableHead>
+                {isAdmin ? <TableHead className="w-56 text-right">Aksi</TableHead> : null}
               </TableRow>
-            ) : (
-              visible.map((row) => (
+            </TableHeader>
+            <TableBody>
+              {visible.map((row) => (
                 <TableRow key={row.id} className={row.is_active ? "" : "text-muted-foreground"}>
                   <TableCell className="font-mono font-medium">{row.code}</TableCell>
                   {hasNumber ? <TableCell className="tabular-nums">{row.number}</TableCell> : null}
                   <TableCell className="min-w-40">{row.name}</TableCell>
                   <TableCell>
-                    <StatusBadge active={row.is_active} />
+                    <ActiveBadge active={row.is_active} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono text-xs">
                     {formatWitaDateTime(row.created_at)}
                   </TableCell>
                   {isAdmin ? (
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1.5">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openForm(row)}
-                          aria-label={`Ubah ${row.code}`}
-                        >
-                          <Pencil />
-                          Ubah
-                        </Button>
-                        {row.is_active ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => setDeactivating(row)}
-                            aria-label={`Nonaktifkan ${row.code}`}
-                          >
-                            <PowerOff />
-                            Nonaktifkan
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={toggle.isPending}
-                            onClick={() => toggle.mutate({ row, active: true })}
-                            aria-label={`Aktifkan ${row.code}`}
-                          >
-                            <Power />
-                            Aktifkan
-                          </Button>
-                        )}
-                      </div>
+                      <div className="flex justify-end gap-1.5">{rowActions(row)}</div>
                     </TableCell>
                   ) : null}
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
       <p className="text-xs text-muted-foreground">
         Menampilkan {visible.length} dari {rows.length} data. Waktu ditampilkan dalam {WITA_LABEL}.
@@ -478,37 +491,6 @@ export function MasterDataPending() {
       </div>
       <Skeleton className="h-9" />
       <Skeleton className="h-64" />
-    </div>
-  );
-}
-
-export function MasterDataError({ error, reset }: ErrorComponentProps) {
-  const router = useRouter();
-  console.error(error);
-  return (
-    <div className="mx-auto max-w-md py-16 text-center">
-      <h1 className="font-display text-2xl font-semibold">Data gagal dimuat</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Periksa koneksi Anda, lalu coba lagi.</p>
-      <Button
-        className="mt-5"
-        onClick={() => {
-          void router.invalidate();
-          reset();
-        }}
-      >
-        Coba lagi
-      </Button>
-    </div>
-  );
-}
-
-export function MasterDataNotFound() {
-  return (
-    <div className="mx-auto max-w-md py-16 text-center">
-      <h1 className="font-display text-2xl font-semibold">Halaman tidak ditemukan</h1>
-      <Button asChild className="mt-5">
-        <Link to="/dashboard">Ke beranda</Link>
-      </Button>
     </div>
   );
 }

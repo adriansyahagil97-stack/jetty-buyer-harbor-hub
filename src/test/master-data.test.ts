@@ -12,18 +12,18 @@ const row = (over: Partial<MasterRow>): MasterRow => ({
   id: "1",
   code: "BBA",
   number: null,
-  name: "Bara Berau Abadi",
+  name: "Berau Bara Abadi",
   is_active: true,
   created_at: "2026-12-16T16:15:00Z",
   ...over,
 });
 
-describe("Buyer form", () => {
+describe("Perusahaan form", () => {
   it("requires code and name", () => {
     const result = parseMasterForm("buyer", { code: "  ", number: "", name: " ", is_active: true });
     expect(result).toEqual({
       ok: false,
-      errors: { code: "Kode Buyer wajib diisi.", name: "Nama Buyer wajib diisi." },
+      errors: { code: "Kode Perusahaan wajib diisi.", name: "Nama Perusahaan wajib diisi." },
     });
   });
 
@@ -38,7 +38,7 @@ describe("Buyer form", () => {
   it("refuses a code another buyer already uses, but not the record's own code", () => {
     const rows = [row({ id: "1", code: "BBA" })];
     const values = { code: "BBA", number: null, name: "X", is_active: true };
-    expect(findDuplicates("buyer", rows, values, null).code).toBe('Kode Buyer "BBA" sudah digunakan.');
+    expect(findDuplicates("buyer", rows, values, null).code).toBe('Kode Perusahaan "BBA" sudah digunakan.');
     expect(findDuplicates("buyer", rows, values, "1")).toEqual({});
   });
 });

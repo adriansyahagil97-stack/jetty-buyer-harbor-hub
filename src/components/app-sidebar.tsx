@@ -1,17 +1,4 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-  Anchor,
-  CalendarClock,
-  ClipboardCheck,
-  Database,
-  LayoutDashboard,
-  MessageSquareText,
-  ScrollText,
-  Settings,
-  Ship,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
 
 import { Brand } from "@/components/brand";
 import {
@@ -27,40 +14,12 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import type { AppRole } from "@/lib/account";
+import { menuFor } from "@/lib/navigation";
 
-// Menus without a page yet are shown switched off, so the layout is complete without dead links.
-const upcomingOperations: { label: string; icon: LucideIcon }[] = [
-  { label: "Aktivitas", icon: Ship },
-  { label: "Pesan Masuk", icon: MessageSquareText },
-  { label: "Rencana Kedatangan", icon: CalendarClock },
-  { label: "Review Queue", icon: ClipboardCheck },
-];
-
-const upcomingAdmin: { label: string; icon: LucideIcon }[] = [
-  { label: "Pengguna", icon: Users },
-  { label: "Audit Log", icon: ScrollText },
-  { label: "Pengaturan", icon: Settings },
-];
-
-function UpcomingItems({ items }: { items: { label: string; icon: LucideIcon }[] }) {
-  return (
-    <>
-      {items.map((item) => (
-        <SidebarMenuItem key={item.label}>
-          <SidebarMenuButton disabled aria-disabled="true" className="opacity-60">
-            <item.icon />
-            <span>{item.label}</span>
-          </SidebarMenuButton>
-          <SidebarMenuBadge className="font-mono text-[10px] uppercase tracking-wider opacity-70">
-            Segera
-          </SidebarMenuBadge>
-        </SidebarMenuItem>
-      ))}
-    </>
-  );
-}
-
-export function AppSidebar() {
+// The menu shows only what the signed-in person's roles allow. Entries without a page yet
+// are shown switched off, so the layout is complete without dead links.
+export function AppSidebar({ roles }: { roles: AppRole[] }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
 
@@ -70,53 +29,37 @@ export function AppSidebar() {
         <Brand />
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Operasional</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === "/dashboard"}>
-                  <Link to="/dashboard" onClick={() => setOpenMobile(false)}>
-                    <LayoutDashboard />
-                    <span>Beranda</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <UpcomingItems items={upcomingOperations} />
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Data Master</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === "/master/buyers"}>
-                  <Link to="/master/buyers" onClick={() => setOpenMobile(false)}>
-                    <Database />
-                    <span>Buyer</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === "/master/jetties"}>
-                  <Link to="/master/jetties" onClick={() => setOpenMobile(false)}>
-                    <Anchor />
-                    <span>Jetty</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Administrasi</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <UpcomingItems items={upcomingAdmin} />
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {menuFor(roles).map((group) => (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) =>
+                  item.to ? (
+                    <SidebarMenuItem key={item.label}>
+                      <SidebarMenuButton asChild isActive={pathname === item.to}>
+                        <Link to={item.to} onClick={() => setOpenMobile(false)}>
+                          <item.icon />
+                          <span>{item.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : (
+                    <SidebarMenuItem key={item.label}>
+                      <SidebarMenuButton disabled aria-disabled="true" className="opacity-60">
+                        <item.icon />
+                        <span>{item.label}</span>
+                      </SidebarMenuButton>
+                      <SidebarMenuBadge className="font-mono text-[10px] uppercase tracking-wider opacity-70">
+                        Segera
+                      </SidebarMenuBadge>
+                    </SidebarMenuItem>
+                  ),
+                )}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
     </Sidebar>
   );
