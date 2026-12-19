@@ -1,6 +1,7 @@
 -- JETTYFLOW 0004 — Daily Activity module (PROPOSED, additive, non-destructive)
--- Apply through Lovable (AGENTS.md: Lovable owns drizzle/ and supabase/migrations/).
+-- Applied to the production backend only with the owner's explicit approval (AGENTS.md).
 -- Does not drop tables or columns, does not delete or rewrite existing rows, never touches nomination_sequences.
+-- Safe to run more than once: every object is created with "if not exists", "or replace", or dropped first.
 
 -- ---------------------------------------------------------------------------
 -- 1. activity_events: new columns, new event type HCI_IDS, new source AUTO
@@ -15,11 +16,14 @@ begin
     select conname from pg_constraint
     where conrelid = 'public.activity_events'::regclass and contype = 'c'
       and (pg_get_constraintdef(oid) like '%event_type%' or pg_get_constraintdef(oid) like '%source%')
-      and conname not like 'activity_events_reason_gunung%'
   loop
     execute format('alter table public.activity_events drop constraint %I', r.conname);
   end loop;
 end $$;
+-- Named explicitly as well, so a second run never meets a constraint it is about to add.
+alter table public.activity_events drop constraint if exists activity_events_event_type_check;
+alter table public.activity_events drop constraint if exists activity_events_source_check;
+alter table public.activity_events drop constraint if exists activity_events_reason_gunung_check;
 
 -- CAST_OFF stays allowed only so rows that already exist remain valid; new rows are stored as CSOF.
 alter table public.activity_events add constraint activity_events_event_type_check
