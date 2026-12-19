@@ -7,6 +7,7 @@ Each step starts only after the owner approves it.
 - [ ] 3A. Data Master: Buyer and Jetty pages — built and checked with simulated data; live check (admin save, read-only role refused by the database) waits for the owner to sign up and approve role testing.
 - [ ] 3B. User management, Settings.
 - [ ] 4. Activities list + detail, manual create/edit, nomination numbers, tests.
+  - Built (Daily Activity module, see docs/jettflow/daily-activity-spec-v2.md): list, create, detail, event timeline, berthing number at A/S, HCI & IDS and Commenced Loading from A/S, stop/continue with Gunung, corrections, generated Daily Activity Report. Waits on: migration 0004 applied through Lovable (docs/jettflow/lovable-prompt-migration-0004.md), a live check, and the open items in section 7 of the spec.
 - [ ] 5. Incoming messages: paste + AI reading.
 - [ ] 6. Matching rules with tests, ETA list, pending data, Review Queue.
 - [ ] 7. Dashboard, Audit Log viewer.

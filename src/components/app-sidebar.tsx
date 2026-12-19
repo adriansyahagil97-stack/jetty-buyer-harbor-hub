@@ -37,7 +37,10 @@ export function AppSidebar({ roles }: { roles: AppRole[] }) {
                 {group.items.map((item) =>
                   item.to ? (
                     <SidebarMenuItem key={item.label}>
-                      <SidebarMenuButton asChild isActive={pathname === item.to}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={pathname === item.to || pathname.startsWith(`${item.to}/`)}
+                      >
                         <Link to={item.to} onClick={() => setOpenMobile(false)}>
                           <item.icon />
                           <span>{item.label}</span>

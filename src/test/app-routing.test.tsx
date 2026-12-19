@@ -15,3 +15,17 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 });
+
+describe("Daily Activity routes", () => {
+  const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+  it.each(["/activities", "/activities/new", "/activities/6f1c2d3e-0000-4000-8000-000000000001"])(
+    "matches a page for %s",
+    (path) => {
+      expect(router.matchRoutes(path).at(-1)?.routeId).not.toBe(rootRouteId);
+    },
+  );
+  it("keeps /activities/new apart from the detail page", () => {
+    expect(router.matchRoutes("/activities/new").at(-1)?.routeId).toContain("/activities/new");
+    expect(router.matchRoutes("/activities/abc").at(-1)?.routeId).toContain("$activityId");
+  });
+});
