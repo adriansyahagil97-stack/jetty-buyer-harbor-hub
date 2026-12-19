@@ -11,6 +11,7 @@ Aturan kerja lengkap ada di [`AGENTS.md`](AGENTS.md). Rencana tahapan ada di [`r
 - Supabase (backend produksi di Lovable Cloud) untuk database, login dan aturan akses
 - Build untuk Cloudflare Workers (nitro, preset `cloudflare-module`)
 - Vitest untuk pengujian, Bun sebagai package manager
+- `android/`: aplikasi Android JETTYFLOW Penerima (Kotlin, Tahap 0 uji). Lihat `docs/jettflow/android-penerima.md`
 
 ## Alur kerja
 
@@ -67,8 +68,9 @@ setiap ada push ke GitHub. Pengaturannya:
 
 Kedua build variable berisi URL dan publishable key project Supabase **khusus Preview**
 (`zlwlfngsjnwqhcwslggn`). Nilai ini menggantikan `.env` saat build; tanpa keduanya, Preview akan
-terhubung ke database **produksi**. Aplikasi hanya memakai Supabase dari browser, jadi tidak ada
-variabel runtime yang dibutuhkan.
+terhubung ke database **produksi**. Tidak ada variabel runtime yang dibutuhkan. Aplikasi memakai
+Supabase dari browser, dan alamat penerima HP (`/api/device/*`) memakai URL dan publishable key build
+yang sama. Kunci rahasia tidak pernah dipakai.
 
 Database Preview (`zlwlfngsjnwqhcwslggn`, terpisah dari produksi):
 
@@ -80,6 +82,8 @@ Database Preview (`zlwlfngsjnwqhcwslggn`, terpisah dari produksi):
 - Usulan `0005` (penerimaan pesan) diterapkan 19-12-2026. Pembaca AI mati (`app_settings.ai_reader`).
   Data uji `[UJI]` / `UJI BG 02` dari uji ujung-ke-ujung ada di sini. Lihat `docs/jettflow/message-intake.md`.
 - Usulan `0006` (keputusan Review Queue) diterapkan 19-12-2026.
+- Usulan `0007` (HP penerima, Tahap 0 uji) diterapkan 19-12-2026. Halaman **Perangkat Penerima** hanya
+  menerima grup `[UJI]`. Lihat `docs/jettflow/android-penerima.md`.
 
 ## Riwayat
 
