@@ -46,37 +46,37 @@ Pengujian database (PostgreSQL lokal sementara, tidak pernah ke produksi): lihat
 
 ## Preview di Cloudflare
 
-Worker preview bernama `jettyflow-preview` (lihat `wrangler.jsonc`). Pengaturan di Cloudflare
-(Workers & Pages → Create → Import a repository):
+Link Preview (bisa dibuka di HP):
 
-| Pengaturan                                   | Nilai                                                    |
-| -------------------------------------------- | -------------------------------------------------------- |
-| Repository                                   | `adriansyahagil97-stack/jetty-buyer-harbor-hub`          |
-| Nama Worker                                  | `jettyflow-preview` (harus sama dengan `wrangler.jsonc`) |
-| Production branch (untuk Worker preview ini) | `dev`                                                    |
-| Build command                                | `bun run build`                                          |
-| Deploy command                               | `npx wrangler deploy`                                    |
-| Non-production branch deploy command         | `npx wrangler versions upload`                           |
-| Builds for non-production branches           | aktif                                                    |
+- Branch `dev`: **https://jettyflow-preview.adriansyahagil97.workers.dev**
+- Branch lain: `https://<nama-branch>-jettyflow-preview.adriansyahagil97.workers.dev`
 
-Variabel Supabase:
+Worker `jettyflow-preview` (lihat `wrangler.jsonc`) dibangun otomatis oleh Cloudflare Workers Builds
+setiap ada push ke GitHub. Pengaturannya:
 
-| Nama                            | Di mana             | Keterangan                  |
-| ------------------------------- | ------------------- | --------------------------- |
-| `VITE_SUPABASE_URL`             | Build variables     | dibaca saat build           |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Build variables     | dibaca saat build           |
-| `VITE_SUPABASE_PROJECT_ID`      | Build variables     | dibaca saat build           |
-| `SUPABASE_URL`                  | Variables (runtime) | dibaca server saat berjalan |
-| `SUPABASE_PUBLISHABLE_KEY`      | Variables (runtime) | dibaca server saat berjalan |
+| Pengaturan                   | Nilai                                                    |
+| ---------------------------- | -------------------------------------------------------- |
+| Repository                   | `adriansyahagil97-stack/jetty-buyer-harbor-hub`          |
+| Nama Worker                  | `jettyflow-preview` (harus sama dengan `wrangler.jsonc`) |
+| Production branch            | `dev` (Settings → Build → Branch control)                |
+| Build command                | `bun run build`                                          |
+| Deploy command               | `npx wrangler deploy`                                    |
+| Preview command              | `npx wrangler preview`                                   |
+| Preview builds (branch lain) | aktif                                                    |
+| Build variables              | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`     |
 
-**Penting:** tanpa variabel di atas, build memakai `.env` sehingga Preview terhubung ke database
-**produksi**. Isi variabel dengan project Supabase khusus Preview agar data produksi tidak berubah.
-Tanpa migration 0004, halaman Aktivitas tidak bisa memuat data.
+Kedua build variable berisi URL dan publishable key project Supabase **khusus Preview**
+(`zlwlfngsjnwqhcwslggn`). Nilai ini menggantikan `.env` saat build; tanpa keduanya, Preview akan
+terhubung ke database **produksi**. Aplikasi hanya memakai Supabase dari browser, jadi tidak ada
+variabel runtime yang dibutuhkan.
 
-Link Preview:
+Database Preview (`zlwlfngsjnwqhcwslggn`, terpisah dari produksi):
 
-- Branch `dev`: `https://jettyflow-preview.<subdomain-akun>.workers.dev`
-- Branch lain: `https://<nama-branch>-jettyflow-preview.<subdomain-akun>.workers.dev`
+- Migration `0000`–`0003` dan usulan `0004` sudah diterapkan (19-12-2026). `0004b` tidak dipakai karena
+  belum ada data perusahaan.
+- Auth → URL Configuration: Site URL = link Preview `dev`, Redirect URLs = link Preview `dev` dan
+  `https://*-jettyflow-preview.adriansyahagil97.workers.dev/**`.
+- Administrator pertama = email pemilik (aturan dari migration `0002`).
 
 ## Riwayat
 
