@@ -141,6 +141,8 @@ export const REASON_LABELS: Record<string, string> = {
   NAMA_TONGKANG_MIRIP: "Nama tongkang mirip dengan tongkang yang sedang aktif",
   ARV_DARI_HP_PERLU_REVIEW: "Kedatangan dari HP penerima selalu diperiksa dulu",
   MODE_BAYANGAN_WAJIB: "HP penerima belum diizinkan mencatat otomatis: semua pesan diperiksa dulu",
+  TEKS_TIDAK_WAJAR:
+    "Teks berisi huruf mirip dari aksara lain atau karakter pembalik arah: diperiksa orang",
 };
 
 export function reasonLabel(reason: IntakeReason): string {

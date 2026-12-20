@@ -135,6 +135,35 @@ const eventsHash = () =>
 // ---------- device (Android receiver) over HTTP, through the app's Worker ----------
 const GROUP = "[UJI] JF-STAGE2-TEST";
 const admin = client("admin");
+// With migration 0008 (F-1) phones are locked to shadow mode. To test the automatic path end to end, the
+// admin unlocks it here through the API, in this throw-away database only (Preview stays locked).
+const GUARD_0008 =
+  sql(
+    "select (to_regprocedure('public._reading_guard(public.incoming_messages,jsonb)') is not null)::text;",
+  ) === "true";
+if (GUARD_0008) {
+  const locked = await admin.rpc("ingest_device_create", {
+    p_name: "JF-STAGE2-TEST HP TERKUNCI",
+    p_apply_mode: "AUTO",
+  });
+  ok(
+    "keamanan",
+    "0008: mode AUTO ditolak selama terkunci (AUTO_MODE_LOCKED)",
+    String(locked.error?.message ?? "").includes("AUTO_MODE_LOCKED"),
+    locked.error?.message ?? "no error",
+  );
+  const unlock = await admin
+    .from("app_settings")
+    .update({ value: { allowed: true, note: "uji lokal saja" } })
+    .eq("key", "device_auto_mode")
+    .select("key");
+  ok(
+    "keamanan",
+    "0008: admin membuka kunci lewat API (hanya database uji)",
+    unlock.data?.length === 1,
+    unlock.error,
+  );
+}
 const created = await admin.rpc("ingest_device_create", {
   p_name: "JF-STAGE2-TEST HP UJI",
   p_apply_mode: "AUTO",

@@ -36,7 +36,7 @@ $$;
 -- 2. Word lists (same as rules-v2; \y = word boundary in PostgreSQL).
 -- ---------------------------------------------------------------------------
 create or replace function public._rg_plan_words() returns text language sql immutable set search_path = public as $$
-  select '\y(eta|etb|etc|etd|estimasi|estimated|estimate|est|perkiraan|diperkirakan|kira-kira|rencana|direncanakan|plan|planning|planned|next|akan|will|nanti|target|kemungkinan|mungkin|prediksi|batal|dibatalkan|cancel|cancelled|canceled|koreksi|ralat|revisi|bukan)\y|\y(tidak|tdk|gak|ga|nggak|enggak)\s+jadi\y'
+  select '\y(eta|etb|etc|etd|estimasi|estimated|estimate|est|perkiraan|diperkirakan|kira-kira|rencana|direncanakan|plan|planning|planned|next|akan|will|nanti|target|kemungkinan|mungkin|prediksi|batal|dibatalkan|cancel|cancelled|canceled|koreksi|ralat|revisi|bukan)\y|\y(tidak|tdk|gak|ga|nggak|enggak)\s+jadi\y|\ye\.\s*t\.\s*[abcd](?![a-z])'
 $$;
 create or replace function public._rg_waiting_words() returns text language sql immutable set search_path = public as $$
   select '\y(belum|blm|menunggu|tunggu|nunggu|antre|antri|antrian|antrean|waiting|wait|standby|stand\s+by)\y'
@@ -93,6 +93,19 @@ language sql immutable set search_path = public as $$
     '^\[\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},?\s+\d{1,2}[.:]\d{2}([.:]\d{2})?\s?([AaPp]\.?\s?[Mm]\.?)?\]\s*[^:\n\]]{1,60}?:\s?', ''),
     '^\[\d{1,2}[.:]\d{2}([.:]\d{2})?\s?([AaPp]\.?\s?[Mm]\.?)?,\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\]\s*[^:\n\]]{1,60}?:\s?', ''),
     '^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},?\s+\d{1,2}[.:]\d{2}([.:]\d{2})?\s?([AaPp]\.?\s?[Mm]\.?)?\s+-\s+[^:\n\]]{1,60}?:\s?', '')
+$$;
+
+-- The copy of a line that the checks read: invisible characters are taken out and look-alike forms
+-- (full-width letters and digits) folded, so "E<zero-width space>TA" or "ＥＴＡ" still reads as ETA.
+-- The stored message is never changed; only this working copy is.
+create or replace function public._rg_norm(p_text text) returns text
+language sql immutable set search_path = public as $$
+  select normalize(regexp_replace(coalesce(p_text, ''), '[\u00AD\u034F\u180E\u200B-\u200D\u2060-\u2064\uFEFF]', '', 'g'), NFKC)
+$$;
+-- Letters from other scripts that look like Latin ones (Greek, Cyrillic, Armenian, Cherokee) and
+-- direction overrides that reorder what is shown: an operational report has none of them.
+create or replace function public._rg_odd_text() returns text language sql immutable set search_path = public as $$
+  select '[\u0370-\u03FF\u0400-\u052F\u0530-\u058F\u13A0-\u13FF\u202A-\u202E\u2066-\u2069]'
 $$;
 
 -- Times written in a text, read the way rules-v2 reads them (resolveTime in rules-reader.ts).
@@ -243,7 +256,7 @@ begin
   -- Every line that holds the evidence is read again as a whole: a reading cannot pick
   -- "arrival 18:00" out of "ETA arrival 18:00".
   v_raw := regexp_split_to_array(replace(p_msg.raw_text, E'\r', ''), E'\n');
-  select coalesce(array_agg(public._rg_strip_header(l) order by n), '{}') into v_all
+  select coalesce(array_agg(public._rg_norm(public._rg_strip_header(l)) order by n), '{}') into v_all
   from unnest(v_raw) with ordinality as t(l, n);
   v_lines := '{}';
   for i in 1 .. coalesce(array_length(v_raw, 1), 0) loop
@@ -254,10 +267,15 @@ begin
   end loop;
   if cardinality(v_lines) = 0 then
     -- Evidence over more than one line: read those lines together.
-    v_lines := array[p_msg.raw_text];
+    v_lines := array[public._rg_norm(p_msg.raw_text)];
     v_idx := 1;
   end if;
-  v_evidence := public._rg_strip_header(v_evidence);
+  -- Look-alike letters from other scripts or direction overrides on the evidence lines: a person reads it.
+  if exists (select 1 from unnest(v_raw) l where position(v_evidence in l) > 0 and l ~ public._rg_odd_text())
+    or (not exists (select 1 from unnest(v_raw) l where position(v_evidence in l) > 0) and p_msg.raw_text ~ public._rg_odd_text()) then
+    v_reasons := v_reasons || public._intake_reason('TEKS_TIDAK_WAJAR');
+  end if;
+  v_evidence := public._rg_norm(public._rg_strip_header(v_evidence));
   v_hits := array_to_string(v_lines, E'\n');
 
   -- Plans, estimates, cancellations and corrections anywhere on the line.
@@ -468,7 +486,7 @@ begin
   foreach f in array array[
     '_device_auto_allowed()',
     '_rg_plan_words()', '_rg_waiting_words()', '_rg_relative_day()', '_rg_not_a_jetty()', '_rg_jetty_word()',
-    '_rg_event_words(text)', '_barge_loose_key(text)', '_rg_time_check(text, text[], text)', '_rg_line_dates(text)', '_rg_strip_header(text)',
+    '_rg_event_words(text)', '_barge_loose_key(text)', '_rg_time_check(text, text[], text)', '_rg_line_dates(text)', '_rg_strip_header(text)', '_rg_norm(text)', '_rg_odd_text()',
     '_reading_guard(public.incoming_messages, jsonb)',
     '_apply_extraction_item(public.incoming_messages, timestamptz, integer, jsonb)',
     '_apply_extraction_item_unguarded(public.incoming_messages, timestamptz, integer, jsonb)'
@@ -490,3 +508,30 @@ revoke truncate, trigger, references, insert, update, delete
   on table public.berthing_sequences, public.ai_usage_daily from authenticated;
 -- The 0005 helper had no fixed search_path (it is only called by functions that set one; fixed anyway).
 alter function public._intake_reason(text, text) set search_path = public;
+
+-- ---------------------------------------------------------------------------
+-- 8. The evidence trail is written only by the database functions (Tahap 3 final round, T3-10).
+--    Signed-in users could insert rows straight into these tables. The app never does (it uses
+--    submit_incoming_message and apply_message_extraction), but an operator calling the API could:
+--      - store a message with any channel, device, send time or duplicate key (content_hash), e.g. plant
+--        the key of a message that has not arrived yet so that the real one is dropped as a "duplicate";
+--      - add reading records or message-to-activity links that look like evidence.
+--    Reading stays as it is (row rules decide).
+-- ---------------------------------------------------------------------------
+revoke insert on table public.incoming_messages, public.ai_extractions, public.activity_message_links from authenticated, anon;
+
+-- Message status: a person (the app) may only mark a message it could not read as FAILED. Every other
+-- status change goes through apply_message_extraction, which runs as the function owner.
+create or replace function public.protect_message_status() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user in ('authenticated', 'anon') and new.processing_status is distinct from old.processing_status
+    and not (new.processing_status = 'FAILED' and old.processing_result is null) then
+    raise exception 'STATUS_PROTECTED' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.protect_message_status() from public, anon, authenticated;
+drop trigger if exists protect_message_status on public.incoming_messages;
+create trigger protect_message_status before update on public.incoming_messages
+  for each row execute function public.protect_message_status();

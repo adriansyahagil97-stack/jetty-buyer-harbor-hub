@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 
 import { readWithRules } from "../../../src/lib/intake/rules-reader";
 import type { ExtractionItem } from "../../../src/lib/intake/types";
-import { AUDIT, CRITICAL, HJ, type Case } from "../../../src/test/fixtures/reader-cases";
+import { AUDIT, CRITICAL, HJ, TAHAP3, type Case } from "../../../src/test/fixtures/reader-cases";
 
 const DB = process.argv[2];
 if (!DB) throw new Error("usage: bun docs/jettflow/db-tests/guard_corpus.ts <database>");
@@ -189,7 +189,7 @@ const rows: Row[] = [];
 function sentOf(c: Case): string | null {
   return c.sentAt ?? null;
 }
-for (const c of [...AUDIT, ...CRITICAL]) {
+for (const c of [...AUDIT, ...CRITICAL, ...TAHAP3]) {
   const items = readWithRules(c.text, { sentAt: sentOf(c) });
   items.forEach((item, index) => {
     if (item.confidence === "high") {

@@ -360,3 +360,9 @@ export const CRITICAL: Case[] = [
   review("K24i plan heading", HJ + "Rencana besok:\n08:30 Alongside\n09:00 HCI", "judul rencana"),
   review("K24j event without time", HJ + "Alongside", "Jam kejadian tidak tertulis"),
 ];
+
+// Tahap 3 final round (security audit of migration 0008): spellings that must stay plans.
+export const TAHAP3: Case[] = [
+  review("T3-ETA-dots", H + "E.T.A arrival 18:00", "E.T.A"),
+  review("T3-ETB-dots", H + "E. T. B. 15:00 alongside"),
+];

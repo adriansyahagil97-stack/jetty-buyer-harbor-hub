@@ -109,9 +109,13 @@ Throw-away local stack (all local, all test-only):
 
 0008 makes the database check every reading itself before it writes an event. Readings sent by a
 caller can no longer skip the rule reader (plans, ETA, waiting, questions, missing or unclear dates
-and times, arrival away from the jetty, look-alike barge names). It also locks Android phones to
-shadow mode (REVIEW_ONLY) until an administrator sets `app_settings.device_auto_mode` to
-`{"allowed": true}`, and an arrival read from a phone always goes to the Review Queue.
+and times, arrival away from the jetty, look-alike barge names). Hidden characters and look-alike forms
+cannot hide a plan word (zero-width characters are removed and full-width forms folded on a working
+copy; Greek/Cyrillic look-alikes and direction overrides send the reading to review). Android phones
+are locked to shadow mode (REVIEW_ONLY) until an administrator sets `app_settings.device_auto_mode` to
+`{"allowed": true}`, and an arrival read from a phone always goes to the Review Queue. Messages, reading
+records and evidence links can only be written by the database functions, and a person can only mark an
+unread message FAILED.
 
 On a fresh database with 0000–0007 applied (`harness.sql`, drizzle `0000`–`0003`, proposed `0004`–`0007`):
 
@@ -122,23 +126,43 @@ psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_guard.sql | grep -E '\
 bun docs/jettflow/db-tests/guard_corpus.ts jf_test   # PGHOST / PGPORT / PGUSER as needed
 ```
 
-Expected last lines: `37|0|37` and `LULUS|149|0`.
+Each suite needs its own fresh database. Expected last lines with 0000–0008:
+
+| Suite                         | Expected                         |
+| ----------------------------- | -------------------------------- |
+| `dbtest.sql`                  | `80\|0\|80`                      |
+| `dbtest_intake.sql`           | `59\|0\|59`                      |
+| `dbtest_review.sql`           | `23\|0\|23`                      |
+| `dbtest_device.sql`           | `55\|0\|55` (49 without 0008)    |
+| `dbtest_guard.sql`            | `37\|0\|37`                      |
+| `dbtest_guard_deep.sql`       | `49\|0\|49`                      |
+| `guard_corpus.ts`             | `LULUS\|151\|0`                  |
+| `parser_pipeline.ts`          | `71\|0\|71`                      |
+| `stage2_e2e.ts` (local stack) | `128\|0\|128` (126 without 0008) |
 
 - `guard_corpus.ts` replays the whole reader corpus (`src/test/fixtures/reader-cases.ts`). Every reading
-  the reader is sure about must pass. 20 forged F-1 attacks and 49 forged "sure" versions of unsure
-  readings must all be stopped.
-- Rollback: `0008_reading_guard_down.sql` restores the 0007 functions and removes the setting. Run it
-  twice to prove it re-runs. Data in activities, events, messages, reviews, sequences and devices is not
-  changed by apply, re-apply or rollback.
-
-With 0008 applied:
-
-- `dbtest.sql` (80), `dbtest_review.sql` (23) and `parser_pipeline.ts` (71) still pass.
-- `dbtest_intake.sql` and `dbtest_device.sql` were written for 0005–0007 and send hand-made readings the
-  real reader never produces: a date not written in the message, a time later than the send time, an
-  automatic phone. The guard now sends those to the Review Queue, which is the intended change
-  (`dbtest_intake`: 32 of 59 pass, the 27 others are readings stopped by the guard; `dbtest_device` stops
-  at its first step with `AUTO_MODE_LOCKED`). They still pass on 0007, and again after the 0008 rollback
-  (59 and 49). Rewriting them with readings the real reader produces is an open item.
-- 0008 section 7 also takes back table rights Supabase grants by default (TRUNCATE, TRIGGER, REFERENCES
-  on `berthing_sequences` and `ai_usage_daily`) and fixes the search_path of the helper functions.
+  the reader is sure about must pass. 20 forged F-1 attacks and every forged "sure" version of an unsure
+  reading must be stopped.
+- `dbtest_guard_deep.sql` (final audit round) covers:
+  - each item of a message with several events checked on its own;
+  - aliases and odd time/date formats;
+  - duplicates, and a retry after a stopped forgery;
+  - forged message metadata (direct inserts, planted duplicate keys, status edits);
+  - hidden and look-alike characters;
+  - every phone message going to review while locked, and who may change the mode.
+- `dbtest_intake.sql` and `dbtest_device.sql` pass on 0007 and on 0008:
+  - Their readings look like what the reader produces: no date unless written, event times before the
+    send time.
+  - Where 0008 changes the outcome on purpose, the suite checks the 0008 result. Examples: a new phone
+    starts REVIEW_ONLY; a phone ARV is approved by a reviewer; locking again stops AUTO phones.
+  - The automatic phone path is unlocked only inside the throw-away test database. `stage2_e2e.ts`
+    does the same through the API.
+- Rollback: `0008_reading_guard_down.sql`, run twice to prove it re-runs:
+  - restores the 0007 functions (devices default to AUTO again, F-1 is open again), the table rights
+    and the helper settings;
+  - removes the setting, the trigger and every 0008 function.
+  - With the table rights set as on Preview, the rights after rollback equal those before 0008.
+    (`harness.sql` grants more by default, so on the bare harness the two Supabase-default tables end
+    with fewer rights than they started with.)
+  - Data in activities, events, messages, reviews, sequences and devices is not changed by apply,
+    re-apply or rollback.

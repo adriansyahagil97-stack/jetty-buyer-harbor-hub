@@ -19,6 +19,8 @@ drop function if exists public._barge_loose_key(text);
 drop function if exists public._rg_time_check(text, text[], text);
 drop function if exists public._rg_line_dates(text);
 drop function if exists public._rg_strip_header(text);
+drop function if exists public._rg_norm(text);
+drop function if exists public._rg_odd_text();
 drop function if exists public._rg_event_words(text);
 drop function if exists public._rg_jetty_word();
 drop function if exists public._rg_not_a_jetty();
@@ -62,3 +64,8 @@ delete from public.app_settings where key = 'device_auto_mode';
 grant truncate, trigger, references on table public.berthing_sequences, public.ai_usage_daily
   to anon, authenticated;
 alter function public._intake_reason(text, text) reset search_path;
+
+-- Undo section 8 (evidence trail): the status trigger, and the INSERT rights 0005 had given.
+drop trigger if exists protect_message_status on public.incoming_messages;
+drop function if exists public.protect_message_status();
+grant insert on table public.incoming_messages, public.ai_extractions, public.activity_message_links to authenticated;

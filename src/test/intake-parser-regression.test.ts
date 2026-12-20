@@ -9,7 +9,7 @@ import { readWithRules } from "@/lib/intake/rules-reader";
 import { exactBargeKey, looseBargeKey, markLookAlikeBarges } from "@/lib/intake/pipeline";
 import type { ExtractionItem } from "@/lib/intake/types";
 
-import { AUDIT, CRITICAL, H, HJ, SENT, type Case } from "./fixtures/reader-cases";
+import { AUDIT, CRITICAL, H, HJ, SENT, TAHAP3, type Case } from "./fixtures/reader-cases";
 
 function check(c: Case) {
   const got = readWithRules(c.text, { sentAt: c.sentAt ?? null });
@@ -206,4 +206,8 @@ describe("Tahap 2: a clock time right after 'Final Draft' is the event time", ()
     const items = readWithRules(HJ + "Final Draft 13.40 FWD 4.10");
     expect(items.filter((item) => item.confidence === "high")).toEqual([]);
   });
+});
+
+describe("Tahap 3 final round: dotted plan words", () => {
+  for (const c of TAHAP3) it(c.id, () => check(c));
 });

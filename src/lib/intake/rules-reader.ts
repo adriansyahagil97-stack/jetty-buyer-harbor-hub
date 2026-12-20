@@ -56,7 +56,7 @@ const EMPTY_TEMPLATE = /^(?:arv|a\s*\/\s*s|comm|comp|final\s*draft|csof|cast\s*o
 // ---------- words that mean "not (yet) an actual event" ----------
 // Plans, estimates, cancellations and corrections: the whole line is not an actual event.
 const PLAN_WORDS =
-  /\b(?:eta|etb|etc|etd|estimasi|estimated|estimate|est|perkiraan|diperkirakan|kira-kira|rencana|direncanakan|plan|planning|planned|next|akan|will|nanti|target|kemungkinan|mungkin|prediksi|batal|dibatalkan|cancel|cancelled|canceled|koreksi|ralat|revisi|bukan)\b|\b(?:tidak|tdk|gak|ga|nggak|enggak)\s+jadi\b/i;
+  /\b(?:eta|etb|etc|etd|estimasi|estimated|estimate|est|perkiraan|diperkirakan|kira-kira|rencana|direncanakan|plan|planning|planned|next|akan|will|nanti|target|kemungkinan|mungkin|prediksi|batal|dibatalkan|cancel|cancelled|canceled|koreksi|ralat|revisi|bukan)\b|\b(?:tidak|tdk|gak|ga|nggak|enggak)\s+jadi\b|\be\.\s*t\.\s*[abcd](?![a-z])/i;
 // Not happened yet / still waiting. For a Stop Loading these words may be the reason itself
 // ("Stop loading menunggu assist tug"), so there they only count before the event word.
 const WAITING_WORDS =
