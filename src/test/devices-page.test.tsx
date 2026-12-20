@@ -94,7 +94,8 @@ describe("Perangkat Penerima page", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Daftarkan dan buat kode pasangan" }));
     expect((await screen.findByTestId("pairing-code")).textContent).toBe("ABCDE-FGH23");
-    expect(api.createDevice).toHaveBeenCalledWith("HP cadangan uji 2", "AUTO");
+    // New phones start in shadow mode (owner rule after F-1, migration 0008).
+    expect(api.createDevice).toHaveBeenCalledWith("HP cadangan uji 2", "REVIEW_ONLY");
   });
 
   it("only lets [UJI] groups be allowed", async () => {

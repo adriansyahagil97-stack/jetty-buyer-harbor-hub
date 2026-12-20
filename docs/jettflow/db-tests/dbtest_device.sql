@@ -1,4 +1,8 @@
--- Tests for migration 0007 (Android receiver devices, Stage 0). Run on a throw-away database with 0000–0007 applied.
+-- Tests for migration 0007 (Android receiver devices, Stage 0). Run on a throw-away database with 0000–0007 applied,
+-- or 0000–0008. With 0008 (finding F-1) the expected results differ on purpose where its rules apply:
+--   * a new device starts in shadow mode (REVIEW_ONLY) and AUTO is refused until an admin allows it;
+--   * an arrival (ARV) read from a phone always goes to the Review Queue; a reviewer approves it.
+-- The automatic path is unlocked here ONLY inside this throw-away database to test it; Preview stays locked.
 -- All barge, tug and group names here are test data ("UJI ...", "[UJI] ...").
 \set ON_ERROR_STOP 0
 \pset pager off
@@ -56,6 +60,8 @@ insert into public.user_roles (user_id, role) values
 \set A '''00000000-0000-0000-0000-0000000000a1'''
 \set A2 '''00000000-0000-0000-0000-0000000000a2'''
 \set K1 '''00000000-0000-0000-0000-0000000000b1'''
+-- g8: is the 0008 reading guard installed?
+select to_regprocedure('public._reading_guard(public.incoming_messages,jsonb)') is not null as g8 \gset
 
 -- A pasted test message that must survive deleting the device's test data.
 set role authenticated; select set_config('request.jwt.claim.sub', :K1, false);
@@ -69,7 +75,8 @@ select t.expect_err('non-admin cannot register a device', $$select public.ingest
 set role anon; select set_config('request.jwt.claim.sub', '', false);
 select t.expect_err('anonymous cannot register a device', $$select public.ingest_device_create('HP uji', 'AUTO')$$, 'permission denied');
 set role authenticated; select set_config('request.jwt.claim.sub', :A, false);
-select public.ingest_device_create('HP uji 1', 'AUTO') as created \gset
+-- No mode given: the migration's default (0007: AUTO, 0008: REVIEW_ONLY).
+select public.ingest_device_create('HP uji 1') as created \gset
 select (:'created'::jsonb ->> 'device_id') as dev \gset
 select (:'created'::jsonb ->> 'pairing_code') as code \gset
 reset role;
@@ -144,6 +151,21 @@ select t.ok('rejected text stored nowhere (messages, device events, audit, extra
 select t.ok('only a counter of rejected items is kept',
   (select detail = '{"invalid": 0, "not_group": 2, "not_allowed_group": 2}'::jsonb from public.ingest_device_events where device_id = :'dev' and kind = 'REJECTED'));
 
+\if :g8
+-- ===== 0008: shadow mode by default, AUTO locked until an admin allows it =====
+reset role;
+select t.ok('0008: a new device starts in shadow mode (REVIEW_ONLY)', (select apply_mode = 'REVIEW_ONLY' from public.ingest_devices where id = :'dev'));
+set role authenticated; select set_config('request.jwt.claim.sub', :A, false);
+select t.expect_err('0008: even an admin cannot switch to AUTO while it is locked', format('select public.ingest_device_set_mode(%L, %L)', :'dev', 'AUTO'), 'AUTO_MODE_LOCKED');
+select t.expect_err('0008: nor register a device in AUTO', $$select public.ingest_device_create('HP uji x', 'AUTO')$$, 'AUTO_MODE_LOCKED');
+-- Test-only unlock, to test the automatic path below in this throw-away database.
+update public.app_settings set value = jsonb_set(value, '{allowed}', 'true') where key = 'device_auto_mode';
+select public.ingest_device_set_mode(:'dev', 'AUTO');
+reset role;
+select t.ok('0008: unlock is recorded in the audit log with the admin', exists (select 1 from public.audit_logs
+  where table_name = 'app_settings' and action = 'UPDATE' and actor_id = :A::uuid and new_data -> 'value' ->> 'allowed' = 'true'));
+\endif
+
 -- ===== an allowed group message is recorded through the normal rules =====
 set role anon;
 select t.push(:'dev'::uuid,
@@ -152,14 +174,28 @@ select t.push(:'dev'::uuid,
   jsonb_build_object('m1', jsonb_build_array(jsonb_build_object('event_type','ARV','time','08:00','date','2026-12-19','bg','UJI BG 71',
     'tb','UJI TB 71','buyer','BBA','jetty','1','confidence','high','evidence','08:00 Arrival at Jetty')))) as m1 \gset
 reset role;
+\if :g8
+-- 0008: an arrival from a phone never opens an activity by itself; a reviewer approves it.
+select t.ok('0008: ARV from the phone goes to review, no activity opened', t.status_of(:'m1', 0) = 'NEEDS_REVIEW'
+  and not exists (select 1 from public.activities where bg_norm = 'UJI BG 71')
+  and exists (select 1 from public.review_tasks where message_id = (:'m1'::jsonb -> 'results' -> 0 ->> 'message_id')::uuid
+              and reasons @> '[{"code":"ARV_DARI_HP_PERLU_REVIEW"}]' and status = 'OPEN'), :'m1');
+select id as arv_task from public.review_tasks where message_id = (:'m1'::jsonb -> 'results' -> 0 ->> 'message_id')::uuid \gset
+set role authenticated; select set_config('request.jwt.claim.sub', :A, false);
+select public.resolve_review_task(:'arv_task', 'APPROVE') as approved \gset
+reset role;
+select id as act from public.activities where bg_norm = 'UJI BG 71' \gset
+select t.ok('0008: approved by the admin: activity opened from the reviewed ARV', :'act' <> '' and (:'approved'::jsonb ->> 'ok')::boolean is not false, :'approved');
+\else
 select id as act from public.activities where bg_norm = 'UJI BG 71' \gset
 select t.ok('allowed group message recorded: ARV applied', t.status_of(:'m1', 0) = 'PROCESSED' and :'act' <> '', :'m1');
+\endif
 select t.ok('stored as evidence: channel ANDROID, device, test flag, group, sender, real send time, recorded on behalf of the admin',
   (select channel = 'ANDROID' and device_id = :'dev' and is_test and chat_label = '[UJI] JETTYFLOW' and sender_label = 'UJI Operator'
      and source_type = 'GROUP' and submitted_by = :A::uuid and sent_at between now() - interval '2 minutes' and now()
    from public.incoming_messages where id = (:'m1'::jsonb -> 'results' -> 0 ->> 'message_id')::uuid));
 select t.ok('ARV event comes from the message; audit names the admin',
-  (select source = 'AI' and message_id is not null from public.activity_events where activity_id = :'act' and event_type = 'ARV')
+  (select source = 'AI' and message_id = (:'m1'::jsonb -> 'results' -> 0 ->> 'message_id')::uuid from public.activity_events where activity_id = :'act' and event_type = 'ARV')
   and exists (select 1 from public.audit_logs where table_name = 'activities' and row_id = :'act' and action = 'INSERT' and actor_id = :A::uuid));
 select t.ok('first group key seen is pinned', (select group_key = '120363000000000001@g.us' from public.ingest_device_groups where id = :'g1'));
 
@@ -307,6 +343,21 @@ set role anon;
 select count(*) from (select public.ingest_device_pair('ZZZZZ-ZZZZ' || i, '{}') from generate_series(1, 35) i) x;
 reset role;
 select t.ok('pairing locked after many wrong codes', (public.ingest_device_pair('ZZZZZ-ZZZZZ', '{}') ->> 'error') = 'PAIRING_LOCKED');
+
+\if :g8
+-- ===== 0008: locking again stops every AUTO device at once =====
+set role authenticated; select set_config('request.jwt.claim.sub', :A, false);
+update public.app_settings set value = jsonb_set(value, '{allowed}', 'false') where key = 'device_auto_mode';
+set role anon; select set_config('request.jwt.claim.sub', '', false);
+select t.push(:'dev2'::uuid, jsonb_build_array(t.msg('lk1', '[UJI] KEDUA', E'BG UJI BG 72\n19-12-2026\n07:00 Completed Loading')),
+  jsonb_build_object('lk1', jsonb_build_array(t.item('COMP', '07:00', '07:00 Completed Loading', '{"bg":"UJI BG 72","date":"2026-12-19"}')))) as lk \gset
+reset role;
+select t.ok('0008: locked again: an AUTO device only proposes (MODE_BAYANGAN_WAJIB), nothing recorded',
+  t.status_of(:'lk', 0) = 'NEEDS_REVIEW'
+  and exists (select 1 from public.review_tasks where reasons @> '[{"code":"MODE_BAYANGAN_WAJIB"}]'
+              and message_id = (:'lk'::jsonb -> 'results' -> 0 ->> 'message_id')::uuid)
+  and not exists (select 1 from public.activity_events e join public.activities a on a.id = e.activity_id where a.bg_norm = 'UJI BG 72'), :'lk');
+\endif
 
 select n, name, ok, detail from t.results where not ok order by n;
 select count(*) filter (where ok) || '|' || count(*) filter (where not ok) || '|' || count(*) from t.results;

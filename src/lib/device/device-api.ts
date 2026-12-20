@@ -78,6 +78,8 @@ const ERROR_TEXT: Record<string, string> = {
   FORBIDDEN: "Hanya Administrator yang dapat mengelola perangkat.",
   NAME_REQUIRED: "Nama perangkat wajib diisi (maksimal 80 karakter).",
   MODE_INVALID: "Mode tidak dikenal.",
+  AUTO_MODE_LOCKED:
+    "Mode otomatis masih dikunci: HP penerima hanya boleh mode bayangan sampai uji HP fisik selesai dan pemilik mengizinkan.",
   DEVICE_NOT_FOUND: "Perangkat tidak ditemukan.",
   DEVICE_NOT_PENDING: "Kode pasangan baru hanya untuk perangkat yang belum dipasangkan.",
   DEVICE_REVOKED: "Perangkat sudah dicabut.",

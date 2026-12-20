@@ -1,5 +1,9 @@
--- Tests for migration 0005 (message intake). Run on a throw-away database that has 0000–0005 applied.
--- All barge and tug names here are test data ("UJI ...").
+-- Tests for migration 0005 (message intake). Run on a throw-away database that has 0000–0005 applied;
+-- they also pass with 0006–0008. All barge and tug names here are test data ("UJI ...").
+-- Readings look like what the rule reader produces: no date unless the message writes one, and event
+-- times before the message was sent (reports are sent after the event). Since 0008 the database
+-- re-checks readings against the text, so hand-made readings that the reader never produces would be
+-- stopped there instead of reaching the check a test is about.
 \set ON_ERROR_STOP 0
 \pset pager off
 create schema if not exists t;
@@ -15,7 +19,7 @@ exception when others then
   insert into t.results(name, ok, detail) values (p_name, position(lower(p_expect) in lower(sqlerrm)) > 0, sqlerrm);
 end $$;
 -- Store a message and apply items in one go, as the app does.
-create or replace function t.ingest(p_text text, p_items jsonb, p_sent_at timestamptz default '2026-12-19 12:00+08') returns jsonb
+create or replace function t.ingest(p_text text, p_items jsonb, p_sent_at timestamptz default '2026-12-19 18:00+08') returns jsonb
 language plpgsql as $$
 declare v jsonb;
 begin
@@ -24,7 +28,7 @@ begin
 end $$;
 create or replace function t.item(p_type text, p_time text, p_evidence text, p_extra jsonb default '{}') returns jsonb
 language sql as $$
-  select jsonb_build_object('event_type', p_type, 'time', p_time, 'date', '2026-12-19', 'confidence', 'high', 'evidence', p_evidence) || p_extra
+  select jsonb_build_object('event_type', p_type, 'time', p_time, 'date', null, 'confidence', 'high', 'evidence', p_evidence) || p_extra
 $$;
 create or replace function t.status_of(p jsonb, i integer) returns text language sql as $$ select p -> 'items' -> i ->> 'status' $$;
 create or replace function t.codes_of(p jsonb, i integer) returns text language sql as $$
@@ -71,7 +75,7 @@ set role authenticated; select set_config('request.jwt.claim.sub', :K1, false);
 
 -- ===== ARV creates the activity through create_activity =====
 select t.ingest(E'[UJI] JETTY 1\nBBA\nTB UJI TB 01\nBG UJI BG 01\n10:00 Arrival at Jetty\n19-12-2026',
-  jsonb_build_array(t.item('ARV', '10:00', '10:00 Arrival at Jetty', '{"bg":"UJI BG 01","tb":"UJI TB 01","buyer":"BBA","jetty":"1"}'))) as r1 \gset
+  jsonb_build_array(t.item('ARV', '10:00', '10:00 Arrival at Jetty', '{"bg":"UJI BG 01","tb":"UJI TB 01","buyer":"BBA","jetty":"1","date":"2026-12-19"}'))) as r1 \gset
 select t.ok('ARV applied', t.status_of(:'r1'::jsonb, 0) = 'APPLIED', :'r1');
 select id as act from public.activities where bg_norm = 'UJI BG 01' \gset
 select t.ok('activity created at 10:00 WITA on Jetty 1 for BBA', (select a.arrival_at = '2026-12-19 10:00+08' and j.number = 1 and b.code = 'BBA' and a.tb_name = 'UJI TB 01'
@@ -143,7 +147,10 @@ select t.ok('message with nothing read: REVIEW', (:'r14'::jsonb ->> 'status') = 
 
 -- ===== dates are never guessed =====
 select t.ingest(E'[UJI] UJI BG 01 15:00 Completed Loading', jsonb_build_array(t.item('COMP', '15:00', 'UJI BG 01 15:00 Completed Loading', '{"bg":"UJI BG 01","date":null}')), '2026-12-19 14:00+08') as r15 \gset
-select t.ok('no date and time later than the message: REVIEW', t.codes_of(:'r15'::jsonb, 0) = 'TANGGAL_TIDAK_PASTI', :'r15');
+-- 0005 reports TANGGAL_TIDAK_PASTI; with 0008 the guard stops it one step earlier (WAKTU_SESUDAH_PESAN).
+select t.ok('no date and time later than the message: REVIEW, day not guessed', t.status_of(:'r15'::jsonb, 0) = 'REVIEW'
+  and t.codes_of(:'r15'::jsonb, 0) in ('TANGGAL_TIDAK_PASTI', 'WAKTU_SESUDAH_PESAN')
+  and not exists (select 1 from public.activity_events where activity_id = :'act' and event_type = 'COMP' and occurred_at = '2026-12-19 15:00+08'), :'r15');
 select t.ingest(E'[UJI] UJI BG 01 13:50 Completed Loading', jsonb_build_array(t.item('COMP', '13:50', 'UJI BG 01 13:50 Completed Loading', '{"bg":"UJI BG 01","date":null}')), '2026-12-19 14:00+08') as r16 \gset
 select t.ok('no date and time before the message: same day as the message', t.status_of(:'r16'::jsonb, 0) = 'APPLIED'
   and exists (select 1 from public.activity_events where activity_id = :'act' and event_type = 'COMP' and occurred_at = '2026-12-19 13:50+08'), :'r16');
@@ -162,9 +169,11 @@ select t.ok('no barge named: REVIEW with the jetty''s activity as candidate', t.
   and (select :'act' = any(candidate_activity_ids) from public.review_tasks where message_id = (:'r21'::jsonb ->> 'message_id')::uuid), :'r21');
 select t.ingest(E'[UJI] JETTY 2 UJI BG 01 14:05 Final Draft', jsonb_build_array(t.item('FINAL_DRAFT', '14:05', '14:05 Final Draft', '{"bg":"UJI BG 01","jetty":"2"}'))) as r22 \gset
 select t.ok('different jetty: REVIEW (no automatic move)', t.codes_of(:'r22'::jsonb, 0) = 'JETTY_BERBEDA', :'r22');
-select t.ingest(E'[UJI] BG UJI BG 02 Arrival 11:00', jsonb_build_array(t.item('ARV', '11:00', 'Arrival 11:00', '{"bg":"UJI BG 02"}'))) as r23 \gset
+-- The jetty is written so that the company check is the one tested (since 0008 an ARV without a jetty
+-- is stopped before it, reason JETTY_TIDAK_DISEBUT).
+select t.ingest(E'[UJI] JETTY 1 BG UJI BG 02 Arrival 11:00', jsonb_build_array(t.item('ARV', '11:00', 'Arrival 11:00', '{"bg":"UJI BG 02","jetty":"1"}'))) as r23 \gset
 select t.ok('ARV without company: REVIEW', t.codes_of(:'r23'::jsonb, 0) = 'PERUSAHAAN_TIDAK_DISEBUT', :'r23');
-select t.ingest(E'[UJI] BERAU BG UJI BG 02 Arrival 11:00', jsonb_build_array(t.item('ARV', '11:00', 'Arrival 11:00', '{"bg":"UJI BG 02","buyer":"BERAU"}'))) as r24 \gset
+select t.ingest(E'[UJI] JETTY 1 BERAU BG UJI BG 02 Arrival 11:00', jsonb_build_array(t.item('ARV', '11:00', 'Arrival 11:00', '{"bg":"UJI BG 02","buyer":"BERAU","jetty":"1"}'))) as r24 \gset
 select t.ok('company name matching two companies: REVIEW', t.codes_of(:'r24'::jsonb, 0) = 'PERUSAHAAN_AMBIGU', :'r24');
 select t.ingest(E'[UJI] BERAU COAL BG UJI BG 02 J2 Arrival 11:00', jsonb_build_array(t.item('ARV', '11:00', 'Arrival 11:00', '{"bg":"UJI BG 02","buyer":"BERAU COAL","jetty":"J2"}'))) as r25 \gset
 select t.ok('company by name and jetty by code: activity created for BC on Jetty 2', t.status_of(:'r25'::jsonb, 0) = 'APPLIED'
