@@ -89,11 +89,15 @@ export function IntakePage({
     onError: (err) => setError(err.message),
   });
 
-  // A message shared from WhatsApp (via /share) goes through the same pipeline at once: stored as
-  // evidence, read, recorded or sent to review. Nothing has to be typed or pasted.
+  // A message shared from WhatsApp (via /share) goes through the same pipeline: stored as evidence,
+  // read, recorded or sent to review. Nothing has to be typed or pasted, but it is only sent after one
+  // tap on "Proses pesan ini": /share is a plain link, so any web page or chat link could open it with
+  // text of its own choosing in a signed-in browser (security audit Tahap 3, T3-01).
+  const [sharedSent, setSharedSent] = useState(false);
   const sendShared = (message: ShareFacts & { text: string }) => {
     setError(null);
     setResult(null);
+    setSharedSent(true);
     submit.mutate({
       channel: "SHARE",
       text: message.text,
@@ -113,9 +117,9 @@ export function IntakePage({
     if (!text) return;
     const message = { ...shareFacts(text, new Date()), text };
     setShared(message);
-    if (canOperate) sendShared(message);
-    else setError("Pesan yang dibagikan tidak diproses: peran Anda hanya dapat melihat.");
-    // Runs once on arrival; sendShared only calls the stable mutate function.
+    if (!canOperate)
+      setError("Pesan yang dibagikan tidak diproses: peran Anda hanya dapat melihat.");
+    // Runs once on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -175,8 +179,9 @@ export function IntakePage({
         <SharedCard
           shared={shared}
           busy={submit.isPending}
+          sent={sharedSent}
           failed={error !== null && result === null}
-          onRetry={canOperate ? () => sendShared(shared) : null}
+          onSend={canOperate ? () => sendShared(shared) : null}
         />
       ) : null}
 
@@ -410,13 +415,15 @@ function ResultPanel({ result }: { result: IntakeOutcome }) {
 function SharedCard({
   shared,
   busy,
+  sent,
   failed,
-  onRetry,
+  onSend,
 }: {
   shared: ShareFacts & { text: string };
   busy: boolean;
+  sent: boolean;
   failed: boolean;
-  onRetry: (() => void) | null;
+  onSend: (() => void) | null;
 }) {
   return (
     <section className="space-y-3 rounded-lg border border-primary/40 bg-accent/40 p-4 sm:p-6">
@@ -435,8 +442,16 @@ function SharedCard({
         {shared.senderLabel ? ` · Pengirim: ${shared.senderLabel}` : ""}
       </p>
       {busy ? <p className="text-sm">Menyimpan dan memproses…</p> : null}
-      {failed && onRetry ? (
-        <Button type="button" onClick={onRetry}>
+      {!sent && onSend ? (
+        <>
+          <p className="text-sm">Periksa isinya. Pesan baru diproses setelah tombol ini ditekan.</p>
+          <Button type="button" onClick={onSend}>
+            Proses pesan ini
+          </Button>
+        </>
+      ) : null}
+      {sent && failed && onSend ? (
+        <Button type="button" onClick={onSend}>
           Kirim ulang pesan ini
         </Button>
       ) : null}

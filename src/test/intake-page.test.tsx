@@ -89,13 +89,18 @@ describe("Pesan Masuk page", () => {
     expect(submitMessage).not.toHaveBeenCalled();
   });
 
-  it("processes a message shared from WhatsApp at once, through the same pipeline, as channel SHARE", async () => {
+  // Changed in Tahap 3 (T3-01): /share is a plain link any page can open, so a shared message waits
+  // for one tap instead of being processed on arrival.
+  it("shows a message shared from WhatsApp and processes it after one tap, as channel SHARE", async () => {
     submitMessage.mockResolvedValue(outcome);
     localStorage.setItem(
       "jettyflow.pending-share",
       JSON.stringify({ text: "[UJI] BG UJI BG 01\n08:30 Alongside", at: Date.now() }),
     );
     renderPage();
+    const send = await screen.findByRole("button", { name: "Proses pesan ini" });
+    expect(submitMessage).not.toHaveBeenCalled();
+    fireEvent.click(send);
     await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
     expect(submitMessage.mock.calls[0]?.[0]).toMatchObject({
       channel: "SHARE",

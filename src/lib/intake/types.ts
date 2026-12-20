@@ -125,6 +125,22 @@ export const REASON_LABELS: Record<string, string> = {
   PESAN_MUNGKIN_TERPOTONG:
     "Pesan mungkin terpotong di notifikasi HP; periksa pesan aslinya di WhatsApp",
   MODE_BAYANGAN: "Perangkat penerima dalam mode bayangan: semua pesan diperiksa dulu",
+  // Reasons from the database reading guard (migration 0008).
+  RENCANA_BUKAN_KEJADIAN: "Rencana/perkiraan/koreksi, bukan kejadian aktual",
+  BELUM_TERJADI: "Kejadian belum terjadi (belum, menunggu, antre)",
+  KALIMAT_TANYA: "Kalimat tanya, bukan laporan kejadian",
+  KATA_KEJADIAN_TIDAK_ADA: "Jenis kejadian tidak tertulis di kutipan pesan",
+  LEPAS_TANPA_JETTY: "Lepas tanpa keterangan lepas dari Jetty",
+  JAM_TIDAK_TERTULIS_DI_BUKTI: "Jam yang dibaca tidak tertulis di kutipan pesan",
+  JAM_TIDAK_PASTI: "Jam tidak pasti (tanpa keterangan pagi/malam atau tidak cocok)",
+  RENTANG_WAKTU: "Rentang waktu, bukan satu jam kejadian",
+  TANGGAL_TIDAK_TERTULIS: "Tanggal yang dibaca tidak tertulis di pesan",
+  WAKTU_SESUDAH_PESAN: "Waktu kejadian lebih lambat dari waktu pesan dikirim",
+  BUKAN_DI_JETTY: "Tiba di tempat lain, bukan di Jetty",
+  JETTY_TIDAK_DISEBUT: "Jetty tidak disebut; aktivitas tidak dibuat otomatis",
+  NAMA_TONGKANG_MIRIP: "Nama tongkang mirip dengan tongkang yang sedang aktif",
+  ARV_DARI_HP_PERLU_REVIEW: "Kedatangan dari HP penerima selalu diperiksa dulu",
+  MODE_BAYANGAN_WAJIB: "HP penerima belum diizinkan mencatat otomatis: semua pesan diperiksa dulu",
 };
 
 export function reasonLabel(reason: IntakeReason): string {

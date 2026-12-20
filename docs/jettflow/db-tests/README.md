@@ -104,3 +104,41 @@ Throw-away local stack (all local, all test-only):
 
 `harness.sql` mirrors Supabase's `auth.uid()`: it reads `request.jwt.claim.sub` and also
 `request.jwt.claims` (what PostgREST 12 sets). The older suites above still pass with it.
+
+## Reading guard (proposed migration 0008, finding F-1)
+
+0008 makes the database check every reading itself before it writes an event. Readings sent by a
+caller can no longer skip the rule reader (plans, ETA, waiting, questions, missing or unclear dates
+and times, arrival away from the jetty, look-alike barge names). It also locks Android phones to
+shadow mode (REVIEW_ONLY) until an administrator sets `app_settings.device_auto_mode` to
+`{"allowed": true}`, and an arrival read from a phone always goes to the Review Queue.
+
+On a fresh database with 0000–0007 applied (`harness.sql`, drizzle `0000`–`0003`, proposed `0004`–`0007`):
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0008_reading_guard.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0008_reading_guard.sql   # re-run
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_guard.sql | grep -E '\|f\||^[0-9]+\|[0-9]+\|[0-9]+$'
+bun docs/jettflow/db-tests/guard_corpus.ts jf_test   # PGHOST / PGPORT / PGUSER as needed
+```
+
+Expected last lines: `37|0|37` and `LULUS|149|0`.
+
+- `guard_corpus.ts` replays the whole reader corpus (`src/test/fixtures/reader-cases.ts`). Every reading
+  the reader is sure about must pass. 20 forged F-1 attacks and 49 forged "sure" versions of unsure
+  readings must all be stopped.
+- Rollback: `0008_reading_guard_down.sql` restores the 0007 functions and removes the setting. Run it
+  twice to prove it re-runs. Data in activities, events, messages, reviews, sequences and devices is not
+  changed by apply, re-apply or rollback.
+
+With 0008 applied:
+
+- `dbtest.sql` (80), `dbtest_review.sql` (23) and `parser_pipeline.ts` (71) still pass.
+- `dbtest_intake.sql` and `dbtest_device.sql` were written for 0005–0007 and send hand-made readings the
+  real reader never produces: a date not written in the message, a time later than the send time, an
+  automatic phone. The guard now sends those to the Review Queue, which is the intended change
+  (`dbtest_intake`: 32 of 59 pass, the 27 others are readings stopped by the guard; `dbtest_device` stops
+  at its first step with `AUTO_MODE_LOCKED`). They still pass on 0007, and again after the 0008 rollback
+  (59 and 49). Rewriting them with readings the real reader produces is an open item.
+- 0008 section 7 also takes back table rights Supabase grants by default (TRUNCATE, TRIGGER, REFERENCES
+  on `berthing_sequences` and `ai_usage_daily`) and fixes the search_path of the helper functions.

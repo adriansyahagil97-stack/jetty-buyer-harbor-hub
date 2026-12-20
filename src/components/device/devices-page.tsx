@@ -104,7 +104,8 @@ function useRefresh() {
 function NewDeviceForm({ onCreated }: { onCreated: (code: PairingCode) => void }) {
   const refresh = useRefresh();
   const [name, setName] = useState("");
-  const [mode, setMode] = useState<ApplyMode>("AUTO");
+  // New phones start in shadow mode; the database refuses automatic mode until the owner allows it.
+  const [mode, setMode] = useState<ApplyMode>("REVIEW_ONLY");
   const mutation = useMutation({
     mutationFn: () => createDevice(name.trim(), mode),
     onSuccess: (code) => {
@@ -145,6 +146,10 @@ function NewDeviceForm({ onCreated }: { onCreated: (code: PairingCode) => void }
             {APPLY_MODE_LABELS[value]}
           </label>
         ))}
+        <p className="text-xs text-muted-foreground">
+          Mode otomatis dikunci sampai uji HP fisik selesai dan pemilik mengizinkan. Sampai itu,
+          semua pesan dari HP masuk Review Queue.
+        </p>
       </fieldset>
       <Button type="submit" disabled={!name.trim() || mutation.isPending}>
         {mutation.isPending ? "Mendaftarkan…" : "Daftarkan dan buat kode pasangan"}

@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { supabase } from "@/integrations/supabase/client";
+import { UUID_RE } from "@/lib/device/protocol";
 import {
   activityErrorMessage,
   type ActivityEvent,
@@ -183,6 +184,9 @@ export const changeLogQuery = (id: string) =>
   queryOptions({
     queryKey: ["activity-log", id],
     queryFn: async () => {
+      // The id comes from the address bar and is put inside a filter expression: only a real id may
+      // go there, so a crafted link cannot change the filter (security audit Tahap 3, T3-04).
+      if (!UUID_RE.test(id)) return [];
       const { data, error } = await db
         .from("audit_logs")
         .select("id, table_name, action, old_data, new_data, actor_id, created_at")
