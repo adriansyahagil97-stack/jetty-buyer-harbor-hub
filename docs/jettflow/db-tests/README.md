@@ -58,3 +58,16 @@ Expected last line: `49|0|49`. These checks cover:
 - shadow mode, cut messages, the heartbeat whitelist, revocation and deletion of test data.
 
 With 0007 applied, `dbtest.sql` (80), `dbtest_intake.sql` (59) and `dbtest_review.sql` (23) still pass.
+
+## Parser + database integration (Tahap 1)
+
+Runs every [UJI] test message through the real app code (`runIntake`, rule reader, look-alike barge
+guard) against a fresh database with 0004 and 0005, then checks the stored data and the Daily Activity
+Report. Run from the repository root:
+
+```sh
+bun docs/jettflow/db-tests/parser_pipeline.ts jf_test   # PGHOST / PGPORT / PGUSER as needed
+```
+
+Expected last line: `71|0|71`. The database must be fresh (the script adds buyers, jetties, an admin
+user and the 0004b December seed itself). Never run it against the live backend.

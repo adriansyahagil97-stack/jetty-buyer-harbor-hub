@@ -195,7 +195,7 @@ describe("push", () => {
     const [fn, args] = rpc.mock.calls[0] ?? [];
     expect(fn).toBe("ingest_device_push");
     expect(args?.["p_body"]).toBe(body);
-    expect(args?.["p_reader"]).toBe("rules-v1");
+    expect(args?.["p_reader"]).toBe("rules-v2");
     const readings = args?.["p_readings"] as Record<string, Array<Record<string, unknown>>>;
     expect(Object.keys(readings)).toEqual(["m1"]);
     expect(readings["m1"]?.[0]).toMatchObject({
@@ -217,6 +217,34 @@ describe("push", () => {
     });
     expect((await handlePush(signedRequest("/api/device/push", many), rpc)).status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("never applies an arrival read on the Worker automatically (no activity list there)", () => {
+    const readings = readingsFor({
+      items: [
+        {
+          kind: "message",
+          id: "a1",
+          text: "[UJI] JETTY 1 BBA\nBG UJI BG 05\n19-12-2026\n08:00 Arrival",
+          posted_at: Date.UTC(2026, 11, 19, 1, 0),
+        },
+      ],
+    });
+    expect(readings?.["a1"]?.[0]).toMatchObject({ event_type: "ARV", confidence: "low" });
+  });
+
+  it("uses the phone's post time to refuse a written time that is later", () => {
+    const readings = readingsFor({
+      items: [
+        {
+          kind: "message",
+          id: "s1",
+          text: "[UJI] BG UJI BG 05\n19-12-2026 18:00 Stop loading hujan",
+          posted_at: Date.UTC(2026, 11, 19, 2, 0), // 10:00 WITA
+        },
+      ],
+    });
+    expect(readings?.["s1"]?.[0]).toMatchObject({ event_type: "STOP_LOADING", confidence: "low" });
   });
 
   it("skips unreadable items instead of guessing", () => {

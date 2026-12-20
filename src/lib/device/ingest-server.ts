@@ -8,6 +8,7 @@ import {
   UUID_RE,
   normalizePairingCode,
 } from "@/lib/device/protocol";
+import { markLookAlikeBarges } from "@/lib/intake/pipeline";
 import { RULES_READER_NAME, readWithRules } from "@/lib/intake/rules-reader";
 import type { ExtractionItem } from "@/lib/intake/types";
 
@@ -200,10 +201,18 @@ export function readingsFor(body: unknown): Record<string, ExtractionItem[]> | n
   const readings: Record<string, ExtractionItem[]> = {};
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
-    const { kind, id, text } = item as { kind?: unknown; id?: unknown; text?: unknown };
+    const { kind, id, text, posted_at } = item as {
+      kind?: unknown;
+      id?: unknown;
+      text?: unknown;
+      posted_at?: unknown;
+    };
     if (kind !== "message" || typeof id !== "string" || id.length === 0 || id.length > 64) continue;
     if (typeof text !== "string" || text.trim() === "" || text.length > MAX_TEXT_LENGTH) continue;
-    readings[id] = readWithRules(text);
+    const sentAt = typeof posted_at === "number" && Number.isFinite(posted_at) ? posted_at : null;
+    // The Worker cannot read the activity list, so an arrival read here always goes to review
+    // (markLookAlikeBarges with no list): a look-alike barge name never opens a second activity.
+    readings[id] = markLookAlikeBarges(readWithRules(text, { sentAt }), null) as ExtractionItem[];
   }
   return readings;
 }
