@@ -73,11 +73,25 @@ export function withSecurityHeaders(response: Response): Response {
   return out;
 }
 
+// Plain-HTTP requests are sent to HTTPS before anything runs (finding P-01): without this a page
+// opened as http:// on public Wi-Fi could be read or altered in transit. 308 keeps the method and
+// body, so a device POST is not turned into a GET. Local development hosts stay on HTTP.
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function httpsRedirect(request: Request): Response | null {
+  const url = new URL(request.url);
+  if (url.protocol !== "http:" || LOCAL_HOSTS.has(url.hostname)) return null;
+  url.protocol = "https:";
+  return new Response(null, { status: 308, headers: { location: url.toString() } });
+}
+
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const upgrade = httpsRedirect(request);
+    if (upgrade) return withSecurityHeaders(upgrade);
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

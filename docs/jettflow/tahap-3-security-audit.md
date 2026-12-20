@@ -115,6 +115,7 @@ Production perlu uji HP fisik selesai dan persetujuan pemilik.
 | T3-10      | Medium                | Pemalsuan sumber atau metadata pesan oleh operator (bagian 3b).                        |
 | T3-01      | Medium                | `/share` memproses teks dari link tanpa ketukan, sekarang perlu satu ketukan.          |
 | T3-02      | Low                   | Header keamanan browser (anti-clickjacking, nosniff, HSTS, dll.).                      |
+| P-01       | Low                   | HTTP kini dialihkan ke HTTPS (308) oleh Worker; tes `security-headers.test.ts`.        |
 | T3-04      | Low                   | ID dari address bar dimasukkan ke filter, kini hanya UUID.                             |
 | T3-05      | Low                   | Hak tabel bawaan TRUNCATE/TRIGGER/REFERENCES dicabut; `search_path` pembantu dipasang. |
 | T3-06      | High (dependensi dev) | `ws`, `semver`, `minimatch` diperbarui di `bun.lock`.                                  |

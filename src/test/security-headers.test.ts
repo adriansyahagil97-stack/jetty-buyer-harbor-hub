@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { withSecurityHeaders } from "@/server";
+import { httpsRedirect, withSecurityHeaders } from "@/server";
 
 describe("security headers (Tahap 3, T3-02)", () => {
   it("adds frame, sniffing, referrer and HTTPS rules to a page", () => {
@@ -29,5 +29,33 @@ describe("security headers (Tahap 3, T3-02)", () => {
     expect(out.headers.get("location")).toBe("https://example.test/dashboard");
     expect(out.headers.get("x-frame-options")).toBe("DENY");
     expect(await out.text()).toBe("");
+  });
+});
+
+describe("HTTPS redirect (P-01)", () => {
+  it("sends a plain-HTTP page to the same address on HTTPS, keeping path and query", () => {
+    const out = httpsRedirect(
+      new Request("http://jettyflow-preview.example.workers.dev/activities?jetty=1"),
+    );
+    expect(out?.status).toBe(308);
+    expect(out?.headers.get("location")).toBe(
+      "https://jettyflow-preview.example.workers.dev/activities?jetty=1",
+    );
+  });
+
+  it("uses 308 so a device POST stays a POST after the redirect", () => {
+    const out = httpsRedirect(
+      new Request("http://jettyflow-preview.example.workers.dev/api/device/push", {
+        method: "POST",
+        body: "{}",
+      }),
+    );
+    expect(out?.status).toBe(308);
+  });
+
+  it("leaves HTTPS and local development untouched", () => {
+    expect(httpsRedirect(new Request("https://jettyflow-preview.example.workers.dev/"))).toBeNull();
+    expect(httpsRedirect(new Request("http://localhost:8787/dashboard"))).toBeNull();
+    expect(httpsRedirect(new Request("http://127.0.0.1:3000/"))).toBeNull();
   });
 });
