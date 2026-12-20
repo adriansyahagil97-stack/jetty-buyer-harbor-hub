@@ -17,7 +17,7 @@ const message: InboundMessage = {
 
 const applied: IntakeResult = {
   message_id: "m1",
-  reader: "rules-v1",
+  reader: "rules-v2",
   status: "PROCESSED",
   items: [{ index: 0, status: "APPLIED", event_type: "AS" }],
   applied: 1,
@@ -41,7 +41,7 @@ describe("runIntake", () => {
     expect(store.submit).toHaveBeenCalledWith(message);
     expect(store.apply).toHaveBeenCalledWith(
       "m1",
-      "rules-v1",
+      "rules-v2",
       expect.arrayContaining([expect.objectContaining({ event_type: "AS", time: "08:30" })]),
     );
     expect(result).toMatchObject({ applied: 1, duplicate_message: false });
@@ -59,7 +59,7 @@ describe("runIntake", () => {
   it("reads again a stored message whose reading failed", async () => {
     const store = fakeStore("FAILED", true);
     await runIntake(store, rulesReader, message);
-    expect(store.apply).toHaveBeenCalledWith("m1", "rules-v1", expect.any(Array));
+    expect(store.apply).toHaveBeenCalledWith("m1", "rules-v2", expect.any(Array));
   });
 
   it("keeps the message and marks it FAILED when the reader breaks", async () => {
@@ -91,5 +91,45 @@ describe("runIntake", () => {
       runIntake(store, rulesReader, { ...message, text: "x".repeat(8001) }),
     ).rejects.toThrow("terlalu panjang");
     expect(store.submit).not.toHaveBeenCalled();
+  });
+
+  describe("look-alike barge names", () => {
+    const arrival: InboundMessage = {
+      ...message,
+      text: "[UJI] JETTY 1 BBA\nBG UJI BG 031\n19-12-2026\n08:00 Arrival",
+    };
+
+    it("sends an arrival of a look-alike of an active barge to review", async () => {
+      const store = { ...fakeStore(), activeBargeNames: vi.fn(async () => ["UJI BG 31"]) };
+      await runIntake(store, rulesReader, arrival);
+      const items = (store.apply.mock.calls[0] as unknown[] | undefined)?.[2] as Array<
+        Record<string, unknown>
+      >;
+      expect(items[0]).toMatchObject({ event_type: "ARV", confidence: "low" });
+      expect(String(items[0]?.["note"])).toContain("UJI BG 31");
+    });
+
+    it("lets a new barge through when the active list was read", async () => {
+      const store = { ...fakeStore(), activeBargeNames: vi.fn(async () => ["UJI BG 77"]) };
+      await runIntake(store, rulesReader, arrival);
+      const items = (store.apply.mock.calls[0] as unknown[] | undefined)?.[2] as Array<
+        Record<string, unknown>
+      >;
+      expect(items[0]).toMatchObject({ event_type: "ARV", confidence: "high" });
+    });
+
+    it("applies no arrival automatically when the active list cannot be read", async () => {
+      const store = {
+        ...fakeStore(),
+        activeBargeNames: vi.fn(async () => {
+          throw new Error("offline");
+        }),
+      };
+      await runIntake(store, rulesReader, arrival);
+      const items = (store.apply.mock.calls[0] as unknown[] | undefined)?.[2] as Array<
+        Record<string, unknown>
+      >;
+      expect(items[0]).toMatchObject({ event_type: "ARV", confidence: "low" });
+    });
   });
 });

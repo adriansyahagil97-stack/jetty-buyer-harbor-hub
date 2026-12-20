@@ -19,6 +19,61 @@ export interface IntakeStore {
   submit(message: InboundMessage): Promise<StoredMessage>;
   apply(messageId: string, reader: string, items: readonly unknown[]): Promise<IntakeResult>;
   markFailed(messageId: string, error: string): Promise<void>;
+  // Barge names of the ACTIVE activities, to stop a look-alike name being taken for a new barge.
+  // null (or no method) when the list cannot be read: then no arrival is applied automatically.
+  activeBargeNames?(): Promise<string[] | null>;
+}
+
+// ---------- look-alike barge names ----------
+// The database matches a barge only by its exact normalised name (public.norm_name): "BG31" and
+// "BG 31" are different names there, so an arrival of "BG31" would open a second activity next to
+// an active "BG 31". Such names are never merged automatically: the item goes to review instead.
+
+// Same as public.norm_name: upper case, a leading BG/TB label dropped, other signs as one space.
+export function exactBargeKey(name: string): string {
+  return name
+    .toUpperCase()
+    .replace(/^\s*(?:BG|TB)\s*[.\s]\s*/, "")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim();
+}
+
+// Looser key, only to find look-alikes: no label, no spaces, no leading zeros ("BG 031" = "31").
+export function looseBargeKey(name: string): string {
+  return name
+    .toUpperCase()
+    .replace(/^\s*(?:BG|TB)(?=[\s.\d])[.\s]*/, "")
+    .split(/[^A-Z0-9]+|(?<=\d)(?=[A-Z])|(?<=[A-Z])(?=\d)/)
+    .filter((part) => part !== "")
+    .map((part) => (/^\d+$/.test(part) ? String(Number(part)) : part))
+    .join("");
+}
+
+export function markLookAlikeBarges(
+  items: readonly unknown[],
+  activeNames: readonly string[] | null,
+): unknown[] {
+  return items.map((item) => {
+    const parsed = extractionItemSchema.safeParse(item);
+    if (!parsed.success || parsed.data.confidence !== "high") return item;
+    const data = parsed.data;
+    let problem: string | null = null;
+    if (activeNames === null) {
+      if (data.event_type === "ARV") {
+        problem = "Daftar aktivitas aktif tidak dapat diperiksa; kedatangan tidak dibuat otomatis";
+      }
+    } else if (data.bg) {
+      const exact = exactBargeKey(data.bg);
+      const loose = looseBargeKey(data.bg);
+      const twin = activeNames.find(
+        (name) => exactBargeKey(name) !== exact && looseBargeKey(name) === loose,
+      );
+      if (twin)
+        problem = `Nama tongkang mirip dengan aktivitas aktif "${twin}"; tidak digabung otomatis`;
+    }
+    if (!problem) return item;
+    return { ...data, confidence: "low", note: data.note ? `${data.note}; ${problem}` : problem };
+  });
 }
 
 export class IntakeError extends Error {}
@@ -55,7 +110,16 @@ export async function runIntake(
     const parsed = extractionItemSchema.safeParse(item);
     return parsed.success ? parsed.data : item;
   });
-  const result = await store.apply(stored.id, reader.name, checked);
+  let activeNames: string[] | null = null;
+  if (store.activeBargeNames) {
+    try {
+      activeNames = await store.activeBargeNames();
+    } catch {
+      activeNames = null;
+    }
+  }
+  const guarded = markLookAlikeBarges(checked, activeNames);
+  const result = await store.apply(stored.id, reader.name, guarded);
   return { ...result, duplicate_message: stored.duplicate };
 }
 
@@ -97,6 +161,17 @@ export function supabaseIntakeStore(client: SupabaseClient): IntakeStore {
       });
       if (error) intakeFail(error);
       return data as IntakeResult;
+    },
+    async activeBargeNames() {
+      const { data, error } = await client
+        .from("activities")
+        .select("bg_name")
+        .eq("status", "ACTIVE")
+        .limit(1000);
+      if (error || !data) return null;
+      return (data as { bg_name: string | null }[])
+        .map((row) => row.bg_name)
+        .filter((name): name is string => typeof name === "string" && name !== "");
     },
     async markFailed(messageId, message) {
       await client

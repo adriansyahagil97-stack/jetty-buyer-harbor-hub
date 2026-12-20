@@ -121,7 +121,7 @@ describe("cost control", () => {
     const items = await reader.read(message);
     expect(inner.read).toHaveBeenCalledTimes(1);
     expect(items[0]?.note).toContain(`[${CLAUDE_MODEL}]`);
-    expect(reader.name).toBe(`rules-v1+${CLAUDE_MODEL}`);
+    expect(reader.name).toBe(`rules-v2+${CLAUDE_MODEL}`);
   });
 
   it("keeps the rule reading when the quota is used up", async () => {
