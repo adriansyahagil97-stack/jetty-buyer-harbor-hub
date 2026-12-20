@@ -29,3 +29,10 @@ describe("Daily Activity routes", () => {
     expect(router.matchRoutes("/activities/abc").at(-1)?.routeId).toContain("$activityId");
   });
 });
+
+describe("About page", () => {
+  it("matches a page for /about", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/about").at(-1)?.routeId).toBe("/_authenticated/about");
+  });
+});

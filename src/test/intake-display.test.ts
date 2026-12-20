@@ -31,17 +31,17 @@ describe("intake display", () => {
 });
 
 describe("intake pages in the menu", () => {
-  it("opens Pesan Masuk to operators and Review Queue to reviewers", () => {
+  it("opens Incoming Messages to operators and Review Center to reviewers", () => {
     const creator = menuFor(["activity_creator"]).flatMap((group) => group.items);
-    expect(creator.find((item) => item.label === "Pesan Masuk")?.to).toBe("/intake");
-    expect(creator.find((item) => item.label === "Review Queue")).toBeUndefined();
+    expect(creator.find((item) => item.label === "Incoming Messages")?.to).toBe("/intake");
+    expect(creator.find((item) => item.label === "Review Center")).toBeUndefined();
     const coordinator = menuFor(["coordinator"]).flatMap((group) => group.items);
-    expect(coordinator.find((item) => item.label === "Review Queue")?.to).toBe("/review");
+    expect(coordinator.find((item) => item.label === "Review Center")?.to).toBe("/review");
   });
 
   it("has breadcrumbs for both pages", () => {
-    expect(breadcrumbFor("/intake")).toEqual(["Operasional", "Pesan Masuk"]);
-    expect(breadcrumbFor("/review")).toEqual(["Operasional", "Review Queue"]);
+    expect(breadcrumbFor("/intake")).toEqual(["Automation & Validation", "Incoming Messages"]);
+    expect(breadcrumbFor("/review")).toEqual(["Automation & Validation", "Review Center"]);
   });
 });
 

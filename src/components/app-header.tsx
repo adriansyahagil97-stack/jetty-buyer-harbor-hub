@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Bell, ChevronDown, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -77,7 +77,7 @@ function ReviewBell() {
           variant="ghost"
           size="icon"
           className="relative shrink-0"
-          aria-label={`Review Queue: ${open} item terbuka`}
+          aria-label={`Review Center: ${open} item terbuka`}
         >
           <Bell />
           {open > 0 ? (
@@ -88,7 +88,7 @@ function ReviewBell() {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 text-sm">
-        <p className="font-medium">Review Queue</p>
+        <p className="font-medium">Review Center</p>
         <p className="mt-1 text-muted-foreground">
           {isError
             ? "Jumlah item gagal dimuat."
@@ -96,9 +96,9 @@ function ReviewBell() {
               ? "Tidak ada item yang menunggu pemeriksaan."
               : `${open} item menunggu pemeriksaan.`}
         </p>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Halaman Review Queue tersedia pada tahap berikutnya.
-        </p>
+        <Button asChild size="sm" variant="outline" className="mt-3 w-full">
+          <Link to="/review">Buka Review Center</Link>
+        </Button>
       </PopoverContent>
     </Popover>
   );

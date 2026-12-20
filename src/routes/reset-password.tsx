@@ -66,7 +66,7 @@ function ResetPasswordPage() {
 
   return (
     <AuthShell>
-      <h1 className="font-display text-3xl font-semibold tracking-wide">Kata sandi baru</h1>
+      <h1 className="font-display text-3xl font-semibold">Kata sandi baru</h1>
       {linkState === "checking" ? (
         <p className="mt-2 text-sm text-muted-foreground">Memeriksa tautan…</p>
       ) : linkState === "invalid" ? (
@@ -82,7 +82,9 @@ function ResetPasswordPage() {
         </>
       ) : (
         <>
-          <p className="mt-2 text-sm text-muted-foreground">Buat kata sandi baru untuk akun Anda.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Buat kata sandi baru untuk akun Anda.
+          </p>
           <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
             <div className="space-y-1.5">
               <Label htmlFor="newPassword">Kata sandi baru</Label>
@@ -108,7 +110,10 @@ function ResetPasswordPage() {
               />
             </div>
             {error ? (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
                 {error}
               </p>
             ) : null}

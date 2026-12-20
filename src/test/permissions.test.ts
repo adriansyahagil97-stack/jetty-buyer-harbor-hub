@@ -4,7 +4,8 @@ import type { AppRole } from "@/lib/account";
 import { breadcrumbFor, menuFor } from "@/lib/navigation";
 import { can } from "@/lib/permissions";
 
-const labels = (roles: AppRole[]) => menuFor(roles).flatMap((group) => group.items.map((item) => item.label));
+const labels = (roles: AppRole[]) =>
+  menuFor(roles).flatMap((group) => group.items.map((item) => item.label));
 
 describe("Role permissions", () => {
   it("lets every role view, and an account without a role see nothing", () => {
@@ -44,33 +45,43 @@ describe("Role permissions", () => {
 });
 
 describe("Menu by role", () => {
-  it("shows an account without a role only Beranda", () => {
-    expect(labels([])).toEqual(["Beranda"]);
+  it("shows an account without a role only the Dashboard and About page", () => {
+    expect(labels([])).toEqual(["Dashboard", "About JETTYFLOW"]);
   });
 
   it("shows Staff the operational and master lists, without message intake, review or administration", () => {
-    expect(labels(["staff"])).toEqual(["Beranda", "Aktivitas", "Rencana Kedatangan", "Perusahaan", "Jetty"]);
+    expect(labels(["staff"])).toEqual([
+      "Dashboard",
+      "Live Operations",
+      "Barge Activities",
+      "Rencana Kedatangan",
+      "Daily Activity Report",
+      "Perusahaan",
+      "Jetty",
+      "About JETTYFLOW",
+    ]);
   });
 
-  it("shows the Coordinator the Review Queue and Audit Log, but not Pengguna or Pengaturan", () => {
+  it("shows the Coordinator the Review Center and Audit Trail, but not Users or Settings", () => {
     const menu = labels(["coordinator"]);
-    expect(menu).toContain("Review Queue");
-    expect(menu).toContain("Audit Log");
-    expect(menu).not.toContain("Pengguna");
-    expect(menu).not.toContain("Pengaturan");
+    expect(menu).toContain("Review Center");
+    expect(menu).toContain("Audit Trail");
+    expect(menu).not.toContain("Users & Permissions");
+    expect(menu).not.toContain("Settings");
     expect(menu).not.toContain("Perangkat Penerima");
   });
 
   it("shows the Administrator everything and never the word Buyer", () => {
     const menu = labels(["admin"]);
-    expect(menu).toHaveLength(11);
+    expect(menu).toHaveLength(14);
     expect(menu).toContain("Perangkat Penerima");
     expect(menu).not.toContain("Buyer");
   });
 
   it("names where a page sits", () => {
-    expect(breadcrumbFor("/dashboard")).toEqual(["Beranda"]);
-    expect(breadcrumbFor("/master/buyers")).toEqual(["Data Master", "Perusahaan"]);
-    expect(breadcrumbFor("/master/jetties/")).toEqual(["Data Master", "Jetty"]);
+    expect(breadcrumbFor("/dashboard")).toEqual(["Dashboard"]);
+    expect(breadcrumbFor("/about")).toEqual(["System", "About JETTYFLOW"]);
+    expect(breadcrumbFor("/master/buyers")).toEqual(["Data Management", "Perusahaan"]);
+    expect(breadcrumbFor("/master/jetties/")).toEqual(["Data Management", "Jetty"]);
   });
 });
