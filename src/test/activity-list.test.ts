@@ -64,17 +64,25 @@ describe("activity list filters", () => {
 });
 
 describe("activity navigation", () => {
-  it("links the Aktivitas menu entry to the page for every role", () => {
+  it("links the Barge Activities menu entry to the page for every role", () => {
     for (const role of ["admin", "coordinator", "activity_creator", "staff"] as const) {
       const item = menuFor([role])
         .flatMap((g) => g.items)
-        .find((i) => i.label === "Aktivitas");
+        .find((i) => i.label === "Barge Activities");
       expect(item?.to).toBe("/activities");
     }
   });
   it("builds breadcrumbs for the activity pages", () => {
-    expect(breadcrumbFor("/activities")).toEqual(["Operasional", "Aktivitas"]);
-    expect(breadcrumbFor("/activities/new")).toEqual(["Operasional", "Aktivitas", "Baru"]);
-    expect(breadcrumbFor("/activities/abc")).toEqual(["Operasional", "Aktivitas", "Detail"]);
+    expect(breadcrumbFor("/activities")).toEqual(["Operational Data", "Barge Activities"]);
+    expect(breadcrumbFor("/activities/new")).toEqual([
+      "Operational Data",
+      "Barge Activities",
+      "Baru",
+    ]);
+    expect(breadcrumbFor("/activities/abc")).toEqual([
+      "Operational Data",
+      "Barge Activities",
+      "Detail",
+    ]);
   });
 });

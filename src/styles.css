@@ -72,48 +72,49 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-signal: var(--signal);
   --color-signal-foreground: var(--signal-foreground);
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Barlow Condensed", "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
 :root {
-  /* JETTYFLOW palette: Primary Green #15803D, Dark Green #166534, Light Green #F0FDF4, white background. */
-  --radius: 0.375rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.208 0.042 265.755);
+  /* JETTYFLOW design system: forest green #174D38, soft green #E7F0EA, page #F6F7F5, white surfaces,
+     dark readable text, subtle borders. Amber marks items that need attention, red marks errors. */
+  --radius: 0.5rem;
+  --background: oklch(0.975 0.003 128.5);
+  --foreground: oklch(0.236 0.017 163.1);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.208 0.042 265.755);
+  --card-foreground: oklch(0.236 0.017 163.1);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.208 0.042 265.755);
-  --primary: oklch(0.527 0.154 150.069);
+  --popover-foreground: oklch(0.236 0.017 163.1);
+  --primary: oklch(0.378 0.067 163.8);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.967 0.003 264.542);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.967 0.003 264.542);
-  --muted-foreground: oklch(0.446 0.043 257.281);
-  --accent: oklch(0.982 0.018 155.826);
-  --accent-foreground: oklch(0.448 0.119 151.328);
-  --destructive: oklch(0.55 0.2 27);
+  --secondary: oklch(0.955 0.005 145.5);
+  --secondary-foreground: oklch(0.236 0.017 163.1);
+  --muted: oklch(0.955 0.005 145.5);
+  --muted-foreground: oklch(0.499 0.016 162);
+  --accent: oklch(0.947 0.012 157);
+  --accent-foreground: oklch(0.378 0.067 163.8);
+  --destructive: oklch(0.5 0.182 29.5);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.928 0.006 264.531);
-  --input: oklch(0.872 0.01 258.338);
-  --ring: oklch(0.527 0.154 150.069);
-  --signal: oklch(0.871 0.15 154.449);
-  --signal-foreground: oklch(0.393 0.095 152.535);
-  --chart-1: oklch(0.527 0.154 150.069);
+  --border: oklch(0.921 0.007 145.5);
+  --input: oklch(0.879 0.009 150.7);
+  --ring: oklch(0.378 0.067 163.8);
+  --signal: oklch(0.962 0.058 95.6);
+  --signal-foreground: oklch(0.555 0.146 49);
+  --chart-1: oklch(0.378 0.067 163.8);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.448 0.119 151.328);
-  --sidebar-foreground: oklch(0.982 0.018 155.826);
-  --sidebar-primary: oklch(0.982 0.018 155.826);
-  --sidebar-primary-foreground: oklch(0.448 0.119 151.328);
-  --sidebar-accent: oklch(0.393 0.095 152.535);
-  --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(0.527 0.154 150.069);
-  --sidebar-ring: oklch(0.871 0.15 154.449);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.236 0.017 163.1);
+  --sidebar-primary: oklch(0.378 0.067 163.8);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.947 0.012 157);
+  --sidebar-accent-foreground: oklch(0.378 0.067 163.8);
+  --sidebar-border: oklch(0.921 0.007 145.5);
+  --sidebar-ring: oklch(0.378 0.067 163.8);
 }
 
 .dark {
@@ -161,6 +162,13 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Inter reads better tight; the old condensed display face used wide tracking. */
+  .font-display {
+    letter-spacing: -0.015em;
   }
 }
 
@@ -169,6 +177,6 @@
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0 31px,
-    color-mix(in oklab, var(--sidebar-foreground) 9%, transparent) 31px 32px
+    color-mix(in oklab, var(--primary-foreground) 9%, transparent) 31px 32px
   );
 }

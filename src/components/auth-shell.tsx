@@ -14,15 +14,18 @@ const logLines = [
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-screen grid-rows-[auto_1fr] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-1">
-      <aside className="logbook-lines flex flex-col justify-between gap-8 bg-sidebar px-6 py-6 text-sidebar-foreground sm:px-10 lg:py-10">
+      <aside className="logbook-lines flex flex-col justify-between gap-8 bg-primary px-6 py-6 text-primary-foreground sm:px-10 lg:py-10">
         <Brand />
         <div className="hidden lg:block">
-          <p className="max-w-md font-display text-5xl font-semibold leading-[1.05] tracking-wide">
+          <p className="max-w-md font-display text-5xl font-semibold leading-[1.05]">
             Catatan harian tongkang, dari tiba sampai lepas tali.
           </p>
           <ul className="mt-10 max-w-sm font-mono text-sm" aria-hidden="true">
             {logLines.map(([time, code, text]) => (
-              <li key={code} className="grid h-8 grid-cols-[3.5rem_4rem_minmax(0,1fr)] items-center">
+              <li
+                key={code}
+                className="grid h-8 grid-cols-[3.5rem_4rem_minmax(0,1fr)] items-center"
+              >
                 <span className="opacity-60">{time}</span>
                 <span className="text-signal">{code}</span>
                 <span className="truncate opacity-80">{text}</span>

@@ -126,9 +126,7 @@ function AuthPage() {
     return (
       <AuthShell>
         <MailCheck className="size-10 text-primary" aria-hidden="true" />
-        <h1 className="mt-4 font-display text-3xl font-semibold tracking-wide">
-          Periksa email Anda
-        </h1>
+        <h1 className="mt-4 font-display text-3xl font-semibold">Periksa email Anda</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {sentTo.kind === "confirm"
             ? "Kami mengirim tautan konfirmasi ke "
@@ -149,7 +147,7 @@ function AuthPage() {
 
   return (
     <AuthShell>
-      <h1 className="font-display text-3xl font-semibold tracking-wide">{text.title}</h1>
+      <h1 className="font-display text-3xl font-semibold">{text.title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{text.intro}</p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>

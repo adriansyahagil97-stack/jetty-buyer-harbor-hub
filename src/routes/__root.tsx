@@ -84,19 +84,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "JETTYFLOW — Jetty Barge Daily Log" },
+      { title: "JETTYFLOW — Jetty Management System" },
       {
         name: "description",
         content:
-          "JETTYFLOW mencatat aktivitas harian tongkang dan jetty: kedatangan, sandar, muat, hingga lepas tali.",
+          "JETTYFLOW — Jetty Management System untuk mengelola, memantau, dan mengotomatiskan operasional harian jetty dan tongkang.",
       },
       { name: "author", content: "JETTYFLOW" },
-      { name: "theme-color", content: "#166534" },
-      { property: "og:title", content: "JETTYFLOW — Jetty Barge Daily Log" },
+      { name: "theme-color", content: "#174D38" },
+      { property: "og:title", content: "JETTYFLOW — Jetty Management System" },
       {
         property: "og:description",
         content:
-          "JETTYFLOW mencatat aktivitas harian tongkang dan jetty: kedatangan, sandar, muat, hingga lepas tali.",
+          "JETTYFLOW — Jetty Management System untuk mengelola, memantau, dan mengotomatiskan operasional harian jetty dan tongkang.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -114,7 +114,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap",
       },
     ],
   }),
