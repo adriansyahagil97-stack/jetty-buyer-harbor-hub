@@ -96,8 +96,9 @@ const NAMED_DATE_G = new RegExp(
 );
 const BERTHING_RE = /\b([A-Z]{2,5})\s*-\s*(\d{1,2})\s*-\s*(\d{1,3})\b/;
 // Draft marks and measured amounts hold numbers that are never times ("FWD 4.50", "7.500 MT").
+// A clock time right after the word stays a time: "Final Draft 13:40" is the event at 13:40.
 const DRAFT_NUMBER_G =
-  /\b(?:fwd|forward|md|mid|aft|depan|tengah|belakang|draft|draught)\b\s*[:=]?\s*-?\d+(?:[.,]\d+)?/gi;
+  /\b(?:fwd|forward|md|mid|aft|depan|tengah|belakang|draft|draught)\b\s*[:=]?\s*-?\d+(?:[.,]\d+)?(?![\d:])/gi;
 const UNIT_NUMBER_G = /\d+(?:[.,]\d+)+\s*(?:m|mt|meter|ton|tons|t|%|°c?)(?![a-z])/gi;
 // Lines that hold numbers but never an event time.
 const NUMBER_LINES = /^(fwd|md|aft|cob|draft|temperature|temp|suhu|gunung\s*\d+\s*:)/i;
@@ -236,12 +237,33 @@ function nameOnly(value: string): string {
 
 const LABELS = { BG: "bg|tongkang|barge", TB: "tb|tugboat|tug\\s+boat|tug" } as const;
 
+// Words that may stand before a BG/TB label inside a line without being part of a name.
+function isLeadWord(word: string): boolean {
+  return (
+    word === "" ||
+    /^(?:bba|bc|pt\.?|berau|bara|abadi|coal|jetty|jety|dermaga|j[12]|\d{1,2}|i{1,2})[,.]?$/i.test(
+      word,
+    ) ||
+    /:$/.test(word) ||
+    /^[a-z0-9]+(?:-[a-z0-9]+)*-test$/i.test(word)
+  );
+}
+
 // Value after a leading BG/TB label, up to the other label.
 function labelled(clean: string, label: "BG" | "TB"): string | null {
   const other = label === "BG" ? "TB" : "BG";
+  let rest: string;
   const start = new RegExp(`^(?:${LABELS[label]})\\b\\.?\\s*[:\\-]?\\s*`, "i").exec(clean);
-  if (!start) return null;
-  let rest = clean.slice(start[0].length);
+  if (start) {
+    rest = clean.slice(start[0].length);
+  } else {
+    // "JF-STAGE2-TEST BBA BG <name> Jetty 1 ARV 08:00": a short BG/TB label later in the line is used
+    // only when every word before it is a known non-name word (a company, a jetty, a test tag or a
+    // "Label:"). "UJI BG 01" is a name, so its inner "BG" is never taken for a label.
+    const inner = new RegExp(`(?:^|\\s)${label}\\b\\.?\\s*[:\\-]?\\s*`, "i").exec(clean);
+    if (!inner || !clean.slice(0, inner.index).trim().split(/\s+/).every(isLeadWord)) return null;
+    rest = clean.slice(inner.index + inner[0].length);
+  }
   const cut = new RegExp(`\\s+(?:${LABELS[other]})\\b`, "i").exec(rest);
   if (cut) rest = rest.slice(0, cut.index);
   const value = nameOnly(rest);

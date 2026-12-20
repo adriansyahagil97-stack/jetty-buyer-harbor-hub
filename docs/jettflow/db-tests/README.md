@@ -71,3 +71,36 @@ bun docs/jettflow/db-tests/parser_pipeline.ts jf_test   # PGHOST / PGPORT / PGUS
 
 Expected last line: `71|0|71`. The database must be fresh (the script adds buyers, jetties, an admin
 user and the 0004b December seed itself). Never run it against the live backend.
+
+## End-to-end ingestion, review, report and security (Tahap 2)
+
+`stage2_e2e.ts` sends [UJI] messages through the real ingest paths and checks the stored data, the Review
+Queue, the Daily Activity Report and the security rules. Results: `docs/jettflow/tahap-2-end-to-end-validation.md`.
+It refuses non-local addresses. Never point it at Preview or production.
+
+Throw-away local stack (all local, all test-only):
+
+1. **PostgreSQL** with a fresh database: `harness.sql`, then drizzle `0000`–`0003`, then proposed `0004`–`0007`, then a login role for PostgREST:
+   `create role authenticator login noinherit password '<local only>'; grant anon, authenticated to authenticator;`
+2. **PostgREST 12** (static binary from its GitHub release).
+   - Config: `db-uri` pointing at that database as `authenticator`, `db-schemas = "public"`, `db-anon-role = "anon"`, `server-port = 54330`.
+   - `jwt-secret` is a random local secret kept in a file, mode 600, never committed.
+3. **Gateway:** `PGRST=http://127.0.0.1:54330 bun docs/jettflow/db-tests/stage2_gateway.ts`.
+   - Serves `/rest/v1/*` on 127.0.0.1:54321, like Supabase.
+   - `/__down` and `/__up` switch it off and on for the database-down test.
+4. **The app's own Worker build** against the gateway:
+   ```sh
+   VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=<local anon JWT> bun run build
+   cd .output/server && npx wrangler@4 dev --config wrangler.json --local --port 8787 --ip 127.0.0.1
+   ```
+   Rebuild normally (`bun run build`) afterwards, before any other check.
+5. Run, from the repository root:
+   ```sh
+   JF_JWT_SECRET_FILE=<secret file> bun docs/jettflow/db-tests/stage2_e2e.ts <database> [evidence.json]
+   ```
+   Expected last line: `126|0|126`.
+   - The database must be fresh: drop and recreate it, then reload PostgREST (`SIGUSR1`).
+   - The optional evidence file holds the IDs, events, reviews, reports and before/after counts.
+
+`harness.sql` mirrors Supabase's `auth.uid()`: it reads `request.jwt.claim.sub` and also
+`request.jwt.claims` (what PostgREST 12 sets). The older suites above still pass with it.

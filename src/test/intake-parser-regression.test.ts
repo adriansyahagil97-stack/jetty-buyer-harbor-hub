@@ -493,3 +493,75 @@ describe("look-alike barge names are never merged automatically", () => {
     expect((markLookAlikeBarges(stop, null) as ExtractionItem[])[0]?.confidence).toBe("high");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 4. Tahap 2 (end-to-end validation): two reader defects found by the full message run
+// ---------------------------------------------------------------------------
+describe("Tahap 2: one-line messages with the barge label inside the line", () => {
+  const SENT_LATE = "2026-12-19T08:00:00.000Z"; // 16:00 WITA, after every time below
+
+  it("reads company, barge, jetty, event and date from one line", () => {
+    const [item] = readWithRules(
+      "[UJI] JF-STAGE2-TEST BBA BG JFTEST-BBA-001 Jetty 1 ARV 08:00 19-12-2026",
+      { sentAt: SENT_LATE },
+    );
+    expect(item).toMatchObject({
+      event_type: "ARV",
+      time: "08:00",
+      date: "2026-12-19",
+      bg: "JFTEST-BBA-001",
+      buyer: "BBA",
+      jetty: "1",
+      confidence: "high",
+    });
+  });
+
+  it("reads barge and tugboat labels that both stand inside the line", () => {
+    const [item] = readWithRules("[UJI] BC BG UJI-07 TB UJI-TB 3 Jetty 2 09:00 Alongside", {
+      sentAt: SENT_LATE,
+    });
+    expect(item).toMatchObject({ event_type: "AS", bg: "UJI-07", tb: "UJI-TB 3", buyer: "BC" });
+  });
+
+  it("never takes the company from the barge name", () => {
+    const [item] = readWithRules("[UJI] BG JFTEST-BBA-001 Jetty 1 ARV 08:00 19-12-2026", {
+      sentAt: SENT_LATE,
+    });
+    expect(item?.buyer ?? null).toBeNull();
+  });
+
+  it("never takes a BG inside a name for a label when other words come first", () => {
+    for (const item of readWithRules("[UJI] UJI BG 01 Jetty 1 BBA 08:00 Arrival")) {
+      expect(item.bg).toBeNull();
+    }
+    for (const item of readWithRules("[UJI] Kapal BG 01 Jetty 1 BBA 08:00 Arrival")) {
+      expect(item.bg).toBeNull();
+    }
+  });
+});
+
+describe("Tahap 2: a clock time right after 'Final Draft' is the event time", () => {
+  it.each([
+    ["Final Draft 13:40 FWD 4.10 MD 4.20", "13:40"],
+    ["Final Draft 13:40", "13:40"],
+    ["Final Draft FWD 4.10 MD 4.20 13:40", "13:40"],
+  ])("%s", (line, time) => {
+    const [item] = readWithRules(HJ + line);
+    expect(item).toMatchObject({ event_type: "FINAL_DRAFT", time, confidence: "high" });
+  });
+
+  it("draft marks still never become a time", () => {
+    for (const line of [
+      "Final Draft FWD 4.50 / MD 4.60",
+      "Final Draft : FWD 4,50 MD 4,60 AFT 4,70",
+    ]) {
+      for (const item of readWithRules(HJ + line)) expect(item.time).toBeNull();
+    }
+  });
+
+  it("a dotted number after 'Draft' stays a draft number, so nothing is recorded without review", () => {
+    // "13.40" could be a time or a draft mark: never guessed.
+    const items = readWithRules(HJ + "Final Draft 13.40 FWD 4.10");
+    expect(items.filter((item) => item.confidence === "high")).toEqual([]);
+  });
+});

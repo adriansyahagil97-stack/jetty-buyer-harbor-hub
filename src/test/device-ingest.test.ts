@@ -5,6 +5,7 @@ import {
   handleConfig,
   handlePair,
   handlePush,
+  methodNotAllowed,
   postgrestRpc,
   readingsFor,
   type Rpc,
@@ -251,13 +252,53 @@ describe("push", () => {
     expect(
       readingsFor({
         items: [
-          { kind: "message", id: "", text: "08:00 Alongside" },
           { kind: "message", id: "x", text: "" },
           { kind: "message", id: "y", text: 5 },
           { kind: "gap", id: "z", text: "08:00 Alongside" },
         ],
       }),
     ).toEqual({});
+  });
+
+  // Tahap 2: readings are keyed by item id, so a missing or repeated id would leave a message
+  // without its reading or hand it another message's reading. The whole batch is refused.
+  it("refuses a batch with an empty, missing, too long or repeated item id", async () => {
+    const message = (id: unknown, text = "19:55 Stop Loading hujan") => ({
+      kind: "message",
+      id,
+      group: true,
+      group_title: "[UJI] JETTYFLOW",
+      text,
+      posted_at: Date.now(),
+    });
+    expect(readingsFor({ items: [message("")] })).toBeNull();
+    expect(readingsFor({ items: [message(undefined)] })).toBeNull();
+    expect(readingsFor({ items: [message(5)] })).toBeNull();
+    expect(readingsFor({ items: [message("x".repeat(65))] })).toBeNull();
+    expect(
+      readingsFor({ items: [message("a"), message("a", "20:10 Continue Loading Gunung 3")] }),
+    ).toBeNull();
+    expect(readingsFor({ items: [message("a"), { kind: "heartbeat", id: "a" }] })).toBeNull();
+    expect(readingsFor({ items: [null] })).toBeNull();
+    expect(Object.keys(readingsFor({ items: [message("a"), message("b")] }) ?? {})).toEqual([
+      "a",
+      "b",
+    ]);
+
+    const rpc = rpcReturning({ ok: true, data: {} });
+    const repeated = JSON.stringify({ v: 1, items: [message("a"), message("a")] });
+    const response = await handlePush(signedRequest("/api/device/push", repeated), rpc);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ ok: false, error: "BODY_INVALID" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("answers other methods than POST with 405 and no page", async () => {
+    const response = methodNotAllowed();
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("POST");
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toMatchObject({ ok: false, error: "METHOD_NOT_ALLOWED" });
   });
 
   it("never writes message text to the logs", async () => {
