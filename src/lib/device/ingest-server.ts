@@ -123,6 +123,13 @@ function fail(code: string): Response {
   return json({ ok: false, error: code, server_time: Date.now() }, HTTP_STATUS[code] ?? 400);
 }
 
+// The device routes only take POST. Without this, other methods fall through to the app's page.
+export function methodNotAllowed(): Response {
+  const response = json({ ok: false, error: "METHOD_NOT_ALLOWED", server_time: Date.now() }, 405);
+  response.headers.set("allow", "POST");
+  return response;
+}
+
 async function readBody(request: Request): Promise<string | null> {
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_BODY_BYTES) return null;
@@ -199,15 +206,21 @@ export function readingsFor(body: unknown): Record<string, ExtractionItem[]> | n
   const items = (body as { items?: unknown }).items;
   if (!Array.isArray(items) || items.length > MAX_PUSH_ITEMS) return null;
   const readings: Record<string, ExtractionItem[]> = {};
+  const seen = new Set<string>();
   for (const item of items) {
-    if (!item || typeof item !== "object") continue;
+    if (!item || typeof item !== "object") return null;
     const { kind, id, text, posted_at } = item as {
       kind?: unknown;
       id?: unknown;
       text?: unknown;
       posted_at?: unknown;
     };
-    if (kind !== "message" || typeof id !== "string" || id.length === 0 || id.length > 64) continue;
+    // Readings are keyed by item id, so every item needs its own id: an empty or repeated id would
+    // leave a message without its reading, or give it another message's reading. The app always
+    // sends a fresh UUID; anything else is a malformed request and the whole batch is refused.
+    if (typeof id !== "string" || id.length === 0 || id.length > 64 || seen.has(id)) return null;
+    seen.add(id);
+    if (kind !== "message") continue;
     if (typeof text !== "string" || text.trim() === "" || text.length > MAX_TEXT_LENGTH) continue;
     const sentAt = typeof posted_at === "number" && Number.isFinite(posted_at) ? posted_at : null;
     // The Worker cannot read the activity list, so an arrival read here always goes to review
