@@ -1,180 +1,227 @@
 # Tahap 3: Audit keamanan menyeluruh + penutupan F-1 (migration 0008)
 
-Tanggal: 20-12-2026 (WITA). Branch: `feature/f1-security-tahap3`, dibuat dari `dev` (`c99d570`).
+**Tanggal:** 20-12-2026 (WITA).
+
+**Branch:** `feature/f1-security-tahap3` dari `dev` (`c99d570`).
+
+**Commit:**
+
+- `133bda2`: putaran pertama (0008, perbaikan T3-01 s.d. T3-06);
+- `a17eac1`: putaran akhir (regresi tes, celah trik teks dan metadata);
+- commit laporan ini.
+
 **Belum digabung ke `dev`.** Migration 0008 **hanya diuji di PostgreSQL lokal sementara**. Preview dan
-Production tidak diubah.
+Production tidak diubah. Di Preview hanya dibaca daftar hak akses, tanpa menulis apa pun.
 
 ## 1. Status
 
-**BELUM LULUS PENUH.** Tidak ada temuan Critical atau High yang terbuka di kode aplikasi. Namun F-1
-(Medium) baru benar-benar tertutup setelah 0008 dijalankan di database Preview. Langkah itu menunggu
-persetujuan pemilik. Beberapa temuan Low dan Info masih terbuka (bagian 4 dan 5).
+**BELUM LULUS PENUH.** Alasannya:
 
-## 2. F-1: pembacaan dari pemanggil melewati pembaca aturan
+1. **F-1 baru tertutup di kode.** F-1 baru benar-benar tertutup setelah 0008 dijalankan di database
+   Preview. Langkah itu menunggu persetujuan pemilik.
+2. **Uji HP fisik belum dilakukan.** Mode otomatis HP tetap dikunci.
+3. **Pengaturan Supabase Auth belum diperiksa.** Pengaturannya tidak bisa saya baca (bagian 6).
 
-**Akar masalah.** Ada dua fungsi database yang menerima hasil bacaan (readings) dari pemanggil:
+Tidak ada temuan Critical atau High yang terbuka. Jumlah tes yang lulus **bukan** dasar penilaian. Setiap
+temuan di bawah diuji dengan serangan nyata di database lokal.
 
-- `apply_message_extraction(p_message_id, p_reader, p_items)`, dipakai operator;
-- `ingest_device_push(…, p_readings)`, dipakai HP penerima yang sudah ditandatangani.
+## 2. Regresi tes: penyebab dan penyelesaian
 
-`_apply_extraction_item` (0005) hanya memeriksa beberapa hal: kutipan dan nilai ada di pesan, format
-jam, tanggal valid, serta perusahaan, jetty, dan aktivitas cocok. Fungsi itu tidak memeriksa apakah
-kalimatnya sebenarnya rencana, ETA, antre, atau pertanyaan. Pemanggil yang memanggil RPC langsung
-(tanpa aplikasi) bisa mengirim pembacaan "yakin" untuk pesan "ETA arrival 18:00", dan event aktual
-ikut tercatat.
+| Tes                                              | Sebelum               | Penyebab                                                                                                                                                                                                                                | Penyelesaian                                                                                                                                                                                                                                                                                                              | Sesudah                              |
+| ------------------------------------------------ | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `dbtest_intake.sql`                              | 32/59 dengan 0008     | Bacaan buatan tangan yang tidak pernah dihasilkan pembaca asli: tanggal `2026-12-19` selalu diisi walau tidak tertulis di pesan (`TANGGAL_TIDAK_TERTULIS`), dan waktu kirim 12:00 lebih awal dari jam kejadian (`WAKTU_SESUDAH_PESAN`). | Bacaan dibuat seperti hasil pembaca: tanpa tanggal bila tidak tertulis, dan dikirim sesudah kejadian. Dua kasus ARV kini menyebut jetty, supaya yang diuji memang pemeriksaan perusahaan. Satu kasus menerima `WAKTU_SESUDAH_PESAN` sebagai alasan yang lebih awal untuk hasil yang sama (Review, tanggal tidak ditebak). | **59/59** di 0007 dan 0008           |
+| `dbtest_device.sql`                              | berhenti di langkah 1 | Membuat HP dengan mode AUTO, padahal 0008 mengunci AUTO (`AUTO_MODE_LOCKED`).                                                                                                                                                           | Tes mengenali 0008 dan menguji perilaku barunya: HP baru REVIEW_ONLY, AUTO ditolak selama terkunci, buka kunci tercatat di audit log, ARV dari HP disetujui reviewer, kunci ulang menghentikan HP AUTO. Jalur otomatis hanya dibuka di database uji.                                                                      | **49/49** di 0007, **55/55** di 0008 |
+| `stage2_e2e.ts` (HTTP → Worker → PostgREST → DB) | gagal di persiapan    | Sama: membuat HP AUTO.                                                                                                                                                                                                                  | Admin membuka kunci **lewat API** di database uji. Pemalsuan F-1 lewat RPC langsung kini tercatat "ditolak" (di 0007: "aktivitas DIBUAT").                                                                                                                                                                                | **128/128**                          |
 
-**Perbaikan: `docs/jettflow/proposed-migrations/0008_reading_guard.sql`.**
+Keamanan 0008 **tidak** dilemahkan. Tidak ada aturan penjaga yang diubah supaya tes lulus.
 
-1. `_reading_guard(pesan, bacaan)` di database menjalankan ulang aturan pembaca rules-v2 atas teks
-   pesan asli. Bacaan dikirim ke Review Queue bila ditemukan salah satu kondisi berikut:
-   - kata rencana atau perkiraan pada baris bukti atau judul di atasnya;
-   - kata menunggu, belum, atau antre;
-   - kalimat tanya;
-   - kata kejadian tidak ada di bukti; lepas sandar dianggap A/S; "lepas" tanpa jetty dianggap CSOF;
-   - jam tidak tertulis, tidak pasti (pagi/malam), atau berupa rentang;
-   - tanggal tidak tertulis, lebih dari satu, tidak cocok, atau kata hari relatif;
-   - waktu kejadian lebih dari 5 menit sesudah pesan dikirim;
-   - ARV tidak di jetty atau tanpa jetty;
-   - nama tongkang mirip dengan tongkang aktif;
-   - alasan stop berisi kata rencana.
-2. Fungsi 0005 diganti nama menjadi `_apply_extraction_item_unguarded`. Fungsi baru
-   `_apply_extraction_item` menjalankan penjaga dulu. Bila ada alasan, bacaan masuk Review Queue
-   beserta kode alasannya dan tidak ada yang ditulis ke event.
-3. HP penerima: perangkat baru otomatis **REVIEW_ONLY** (mode bayangan). Mode AUTO ditolak dengan
-   `AUTO_MODE_LOCKED` sampai Administrator mengisi `app_settings.device_auto_mode = {"allowed": true}`.
-   Perangkat lama yang sudah AUTO juga terkunci (`MODE_BAYANGAN_WAJIB`). ARV dari HP selalu masuk
-   Review.
-4. Fungsi penjaga dan fungsi internal tidak bisa dipanggil oleh `anon` maupun `authenticated`.
-5. Bagian 7 (temuan T3-05): mencabut hak tabel yang berlebihan dan memasang `search_path` tetap pada
-   semua fungsi pembantu.
+## 3. Audit mendalam migration 0008
 
-Keputusan manusia lewat Review Queue (`resolve_review_task`) sengaja **tidak** dijaga, karena itu
-keputusan orang yang berwenang dan tercatat di audit log.
+### 3a. Yang ditinjau
 
-**Bukti pengujian (PostgreSQL 16 lokal, database sementara):**
+- **SQL lengkap:**
+  - 16 fungsi baru;
+  - 1 trigger baru;
+  - pembungkus `_apply_extraction_item`;
+  - fungsi 0005 yang diganti nama (`_apply_extraction_item_unguarded`).
+- **SECURITY DEFINER:**
+  - semua fungsi DEFINER memakai `search_path = public`;
+  - fungsi pembantu kini juga punya `search_path` tetap.
+- **Pemanggil fungsi apply:**
+  - hanya `apply_message_extraction` yang memanggil `_apply_extraction_item`;
+  - `ingest_device_push` lewat jalur yang sama;
+  - tidak ada fungsi lain yang memanggil versi tanpa penjaga (dicek dari isi semua fungsi di database).
+- **GRANT/REVOKE:** penjaga, fungsi pembantu, pembungkus, dan versi tanpa penjaga tidak bisa dipanggil
+  `anon` maupun `authenticated`.
+- **RLS:** 30/30 tabel memakai RLS (lokal, dan Preview dicek baca-saja). `app_settings` hanya bisa diubah
+  admin, tidak bisa ditambah, dan tidak bisa dihapus.
+- **Keputusan manusia** (`resolve_review_task`) tidak melewati penjaga, karena itu keputusan orang
+  berwenang yang tercatat di audit log. Tugas Review yang dibuat sebelum 0008 tetap bisa diputuskan
+  sesudah 0008 (diuji).
 
-| Pengujian                                                                                      | Hasil                                                                          |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 0008 dijalankan 2×, rollback 2×, dijalankan lagi                                               | tanpa error                                                                    |
-| Kompatibilitas data lama: hash tabel activities, events, messages, reviews, sequences, devices | sama persis sebelum, sesudah apply 2×, sesudah rollback 2×, sesudah apply lagi |
-| `dbtest_guard.sql` (serangan F-1 f1–f12, kunci mode HP, ARV dari HP, hak akses)                | 37/37                                                                          |
-| `guard_corpus.ts`: 80 bacaan yakin dari korpus pembaca harus lolos                             | 80 lolos, 0 terblokir keliru                                                   |
-| `guard_corpus.ts`: 20 serangan F-1 (ETA, rencana, antre, tanya, dll.)                          | 20/20 dihentikan                                                               |
-| `guard_corpus.ts`: 49 bacaan ragu yang dipalsukan menjadi "yakin"                              | 49/49 dihentikan                                                               |
-| `dbtest.sql` (Daily Activity, 0004) dengan 0008                                                | 80/80                                                                          |
-| `dbtest_review.sql` (Review Queue, 0006) dengan 0008                                           | 23/23                                                                          |
-| `parser_pipeline.ts` (pembaca asli → database → laporan) dengan 0008                           | 71/71                                                                          |
-| Setelah rollback: `dbtest_intake` / `dbtest_device` / `dbtest_review`                          | 59/59, 49/49, 23/23                                                            |
+### 3b. Celah yang ditemukan di putaran akhir (dan sudah ditutup)
 
-`dbtest_intake.sql` dan `dbtest_device.sql` ditulis untuk 0005–0007. Keduanya memakai bacaan buatan
-tangan yang tidak pernah dihasilkan pembaca asli: tanggal yang tidak tertulis di pesan, jam sesudah
-waktu kirim, dan HP otomatis. Dengan 0008, bacaan itu dihentikan penjaga (`dbtest_intake` 32/59;
-`dbtest_device` berhenti di langkah pertama `AUTO_MODE_LOCKED`). Ini perubahan yang memang disengaja.
-Ekspektasi tes **tidak** diubah. Menulis ulang kedua tes itu dengan bacaan realistis tercatat sebagai
-pekerjaan terbuka.
+| ID    | Risiko     | Celah (dibuktikan dengan uji)                                                                                                                                                                                                                                                                                                                                                                         | Penutupan                                                                                                                                                                                                                                                                                                                                                                | Uji                                                                     |
+| ----- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| T3-12 | **High**   | Pesan "ETA 18:00 Arrival at Jetty" **tercatat sebagai kedatangan sungguhan** bila kata ETA disamarkan dengan karakter tanpa lebar (E​TA), huruf Kiril (ЕТА), huruf lebar (ＥＴＡ), atau ditulis "E.T.A".                                                                                                                                                                                              | Penjaga membaca salinan kerja yang dinormalkan: karakter tak terlihat dibuang dan huruf lebar dilipat (NFKC). Huruf mirip dari aksara Yunani, Kiril, Armenia, dan Cherokee, serta karakter pembalik arah, membuat bacaan masuk Review (`TEKS_TIDAK_WAJAR`). "E.T.A" / "E. T. B." dikenali sebagai rencana, di database dan di pembaca aplikasi. Pesan asli tidak diubah. | `dbtest_guard_deep` D6 (emoji dan huruf beraksen tetap tercatat normal) |
+| T3-10 | **Medium** | Operator bisa INSERT langsung ke `incoming_messages` dengan kanal, perangkat, waktu kirim, atau kunci duplikat (`content_hash`) bebas. Contohnya menanam kunci pesan yang belum datang, sehingga pesan asli dibuang sebagai "duplikat". Operator juga bisa menambah catatan bacaan palsu (`ai_extractions`) dan tautan bukti palsu (`activity_message_links`), serta mengubah status pesan sesukanya. | Hak INSERT di ketiga tabel dicabut, karena aplikasi selalu memakai fungsi database. Trigger `protect_message_status` hanya mengizinkan orang menandai pesan yang **belum terbaca** sebagai FAILED (dipakai aplikasi saat pembaca gagal). Status lain hanya lewat fungsi.                                                                                                 | D5 (9 pemeriksaan)                                                      |
 
-## 3. Temuan Tahap 3 yang sudah diperbaiki (di branch ini)
+### 3c. Hal yang diuji dan terbukti aman
 
-| ID     | Risiko                | Temuan                                                                                                                                                                                                                                                                                                    | Perbaikan                                                                                                                                                                                         | File                                                                            |
-| ------ | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| T3-01  | Medium                | `/share` adalah link biasa (GET). Halaman web atau link chat mana pun bisa membukanya dengan teks pilihan penyerang. Teks itu langsung diproses atas nama operator yang sedang login, sehingga pesan palsu yang rapi bisa membuat event.                                                                  | Pesan dari Bagikan ditampilkan dulu dan baru diproses setelah satu ketukan **"Proses pesan ini"**. Tidak perlu mengetik ulang.                                                                    | `src/components/intake/intake-page.tsx`, `src/test/intake-page.test.tsx`        |
-| T3-02  | Low                   | Belum ada header keamanan browser, sehingga halaman bisa dibingkai situs lain (clickjacking tombol).                                                                                                                                                                                                      | Semua respons kini membawa `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, dan HSTS. Sudah dicek pada build Worker lokal.                  | `src/server.ts`, `src/test/security-headers.test.ts`                            |
-| T3-04  | Low                   | ID aktivitas dari address bar dimasukkan ke ekspresi filter PostgREST pada riwayat perubahan, sehingga link rekayasa bisa mengubah filter. Data tetap dibatasi RLS.                                                                                                                                       | Hanya UUID asli yang dipakai.                                                                                                                                                                     | `src/lib/activity-api.ts`, `src/test/change-log-query.test.ts`                  |
-| T3-05  | Low                   | Hak tabel bawaan Supabase TRUNCATE/TRIGGER/REFERENCES pada `berthing_sequences` dan `ai_usage_daily` masih dimiliki `anon` dan `authenticated` (terlihat juga di Preview, dicek baca-saja). Hak ini tidak bisa dipakai lewat API saat ini. Beberapa fungsi pembantu juga belum punya `search_path` tetap. | Dicabut di 0008 bagian 7, dan `search_path` dipasang.                                                                                                                                             | `0008_reading_guard.sql` (+ `_down`)                                            |
-| T3-06  | High (dependensi dev) | `bun audit`: `ws` (High, DoS), `semver` ×2 (Moderate), `minimatch` (Low). Semuanya hanya dipakai alat build atau tes, tidak masuk Worker.                                                                                                                                                                 | Diperbarui di `bun.lock` dalam rentang versi yang sama (`ws 8.23.0`, `semver 6.3.2/7.8.6`, `minimatch 11.0.10`).                                                                                  | `bun.lock`                                                                      |
-| F-1 UI | –                     | Form perangkat baru masih default AUTO.                                                                                                                                                                                                                                                                   | Default REVIEW_ONLY, keterangan kunci, pesan `AUTO_MODE_LOCKED`, label Indonesia untuk kode alasan penjaga. Tes perangkat diubah karena aturan pemilik (REVIEW_ONLY), bukan untuk meloloskan tes. | `devices-page.tsx`, `device-api.ts`, `intake/types.ts`, `devices-page.test.tsx` |
+| Skenario                                                                                                                                                            | Hasil                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Satu pesan berisi 5 kejadian (stop valid, continue "ETA", jam palsu, jenis salah, continue valid)                                                                   | Tiap kejadian diperiksa sendiri: 2 tercatat, 3 masuk Review. Hanya 1 stop dan 1 continue yang tersimpan. |
+| Alias jenis ("Completed Loading", "comp "), jam "14.00" / "14:00:00", tanggal "19-12-2026" / ISO dengan jam, keyakinan "HIGH", item bukan objek, lebih dari 50 item | Semua Review atau ditolak. Tidak ada yang tercatat.                                                      |
+| Pesan ganda; pesan yang sama diterapkan 2×; kejadian yang sama di pesan lain                                                                                        | Disimpan sekali. Penerapan kedua mengembalikan hasil pertama. Kejadian kembar ditandai DUPLICATE.        |
+| Mencoba ulang pesan yang sudah ditolak penjaga dengan bacaan lain                                                                                                   | Ditolak (`already_processed`). Bacaan palsu tidak bisa diganti.                                          |
+| Pemalsuan metadata: INSERT langsung, menanam kunci, mengubah hasil, mengubah waktu kirim, mengubah status, browser mengaku HP, anon memanggil fungsi                | Semua ditolak.                                                                                           |
+| 20 serangan F-1 + 51 bacaan ragu dipalsukan menjadi "yakin" + 80 bacaan yakin asli (`guard_corpus.ts`)                                                              | 0 lolos, 0 salah blokir (`LULUS\|151\|0`).                                                               |
 
-## 4. Temuan yang masih terbuka
+### 3d. Data historis dan rollback
 
-| ID          | Risiko                  | Temuan                                                                                                                                                                                                                                                                                                                                          | Rencana                                                                                     |
-| ----------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| F-1         | Medium                  | Tertutup di kode (0008), tetapi belum aktif di Preview.                                                                                                                                                                                                                                                                                         | Jalankan 0008 di Preview **setelah disetujui**.                                             |
-| F-4         | Low (turun dari Medium) | Worker belum membatasi permintaan per IP. Pembatasan di Worker saja juga tidak cukup, karena API Supabase bisa dipanggil langsung dengan kunci publik. Perlindungan yang sudah ada di database: tanda tangan diperiksa paling awal, batas per perangkat (`RATE_LIMITED`), dan penguncian kode pasangan (`PAIRING_LOCKED`).                      | Opsional: Cloudflare Rate Limiting binding (lihat bagian 5).                                |
-| T3-03       | Low                     | Belum ada CI (GitHub Actions). Tes hanya dijalankan manual oleh developer.                                                                                                                                                                                                                                                                      | Perlu persetujuan (bagian 5).                                                               |
-| T3-06b      | Moderate (dev)          | `esbuild 0.18.20` lewat `drizzle-kit`. Celahnya hanya di server pengembangan esbuild, yang tidak dipakai. Versi tertahan oleh paket induknya.                                                                                                                                                                                                   | Tunggu pembaruan `drizzle-kit`.                                                             |
-| T3-07       | Info                    | Pengaturan Supabase Auth (pendaftaran terbuka, konfirmasi email, panjang password, perlindungan password bocor) **tidak bisa dibaca** dengan kredensial saat ini (`auth_config_read` tidak ada). Akun tanpa peran tidak bisa membaca data apa pun (RLS `has_any_role`). Admin pertama hanya untuk email yang ditetapkan dan sudah dikonfirmasi. | Pemilik memeriksa di dashboard (bagian 5).                                                  |
-| T3-08       | Info                    | Sesi login disimpan di localStorage (bawaan supabase-js). Risikonya hanya muncul bila ada XSS. Tidak ditemukan celah XSS: React melakukan escape, dan satu-satunya `dangerouslySetInnerHTML` adalah komponen grafik shadcn dengan konfigurasi dari kode.                                                                                        | Diterima. Ditinjau lagi bila CSP penuh dipasang.                                            |
-| T3-09       | Low                     | Aplikasi Android: `BootReceiver` diekspor tanpa izin, sehingga aplikasi lain bisa memicu sinkronisasi. Tidak ada data yang bocor.                                                                                                                                                                                                               | Tidak diubah, karena aplikasi Android dibekukan sampai uji HP fisik. Diperbaiki sesudahnya. |
-| T3-10       | Low                     | Operator bisa INSERT langsung ke `incoming_messages` (melewati `submit_incoming_message`) dan mengisi metadata seperti `channel` atau `device_id`. Akibatnya hanya catatan sumber yang menyesatkan, karena penjaga 0008 tetap berlaku. Aplikasi tidak memakai INSERT langsung.                                                                  | Cabut hak INSERT di migration berikutnya (perlu persetujuan migration).                     |
-| T3-11       | Low                     | CSP penuh (script/style) belum dipasang. Skrip inline SSR perlu dipetakan dulu.                                                                                                                                                                                                                                                                 | Tahap berikutnya.                                                                           |
-| F-5         | Info                    | Event masih diterima setelah CSOF.                                                                                                                                                                                                                                                                                                              | Keputusan spesifikasi pemilik.                                                              |
-| F-6         | Info                    | ID proyek Production ada di `.env` (hanya kunci publik, bukan rahasia).                                                                                                                                                                                                                                                                         | Diterima.                                                                                   |
-| Data BBA/BC | Info                    | Peran berlaku global: setiap peran melihat kedua perusahaan.                                                                                                                                                                                                                                                                                    | Sesuai desain saat ini. Pemilik memutuskan bila perlu dipisah.                              |
+- **Data lama tidak berubah.** Hash tabel activities, events, messages, reviews, sequences, dan devices
+  **sama persis** sebelum 0008, sesudah apply 2×, sesudah rollback 2×, dan sesudah apply lagi.
+- **Tugas Review lama** (20 tugas terbuka dibuat sebelum 0008) tetap bisa diputuskan sesudah 0008.
+- **Rollback (`0008_reading_guard_down.sql`):**
+  - 0 fungsi 0008 tersisa, 0 trigger tersisa, dan baris pengaturan dihapus;
+  - skema sama dengan sebelum 0008;
+  - dengan hak tabel disamakan seperti Preview, hak akses sesudah rollback **0 selisih** dari sebelum 0008.
+- **Penting:** rollback juga membuka kembali F-1 dan mengembalikan default HP ke AUTO, persis seperti 0007.
 
-## 5. Yang memerlukan persetujuan pemilik
+## 4. Audit mode REVIEW_ONLY (Android)
 
-1. **Menjalankan 0008 di database Preview.** Langkahnya: snapshot baca-saja sebelum dan sesudah,
-   apply 2×, lalu uji serangan F-1 di Preview. Rollback sudah disiapkan (`0008_reading_guard_down.sql`).
-2. **Rate limit Cloudflare (F-4).** Tambah binding `ratelimits` di `wrangler.jsonc` dan pemeriksaan di
-   `/api/device/*`. Ini mengubah konfigurasi eksternal Cloudflare. Fitur ini tersedia di paket gratis,
-   tapi tetap perlu izin.
-3. **CI GitHub Actions (T3-03).** Menjalankan tes, cek tipe, lint, dan build di setiap push. Ini memakai
-   kuota menit GitHub Actions (repo privat: kuota gratis bulanan).
-4. **Cek pengaturan Supabase Auth Preview (T3-07)** di dashboard oleh pemilik. Yang perlu dicek:
-   - pendaftaran (Allow new users to sign up) sesuai kebutuhan;
-   - konfirmasi email aktif;
-   - panjang password minimal 8;
-   - perlindungan password bocor aktif;
-   - Site URL / Redirect URL hanya domain Preview.
-5. **Migration lanjutan T3-10** (cabut INSERT langsung `incoming_messages`).
+| Pemeriksaan                                                                                                                              | Hasil                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| HP baru                                                                                                                                  | REVIEW_ONLY otomatis.                                                                                                                  |
+| 5 pesan HP yang jelas (ARV, Stop, Continue, Final Draft, CSOF)                                                                           | Kelimanya NEEDS_REVIEW. **0 aktivitas, 0 event, 0 nomor sandar** terpakai. Tiap bacaan punya tugas Review dengan alasan mode bayangan. |
+| Bacaan untuk item yang tidak dikirim HP                                                                                                  | Diabaikan.                                                                                                                             |
+| Operator menerapkan bacaan lain ke pesan HP sesudahnya                                                                                   | Ditolak (`already_processed`).                                                                                                         |
+| HP yang diubah ke AUTO lewat jalur belakang (seperti HP lama 0007)                                                                       | Tetap tertahan (`MODE_BAYANGAN_WAJIB`), tidak ada yang tercatat.                                                                       |
+| Mengubah mode atau membuka kunci: operator, koordinator, anon, UPDATE langsung tabel perangkat, menambah atau menghapus baris pengaturan | Semua ditolak. Kunci tetap tertutup.                                                                                                   |
+| Admin                                                                                                                                    | Satu-satunya yang bisa membuka kunci, dan tercatat di audit log dengan nama admin.                                                     |
+| ARV dari HP                                                                                                                              | Selalu masuk Review, bahkan bila kunci dibuka.                                                                                         |
 
-## 6. Cakupan audit
+**Mode otomatis tidak dibuka di mana pun selain di database uji sementara.** Pembukaan di Preview atau
+Production perlu uji HP fisik selesai dan persetujuan pemilik.
 
-- **Autentikasi dan sesi:**
-  - login lewat Supabase Auth; rute `_authenticated` memeriksa `getUser()`;
-  - admin pertama dikunci ke email yang ditetapkan dan sudah dikonfirmasi;
-  - `has_role` hanya menjawab untuk diri sendiri atau admin.
-- **Otorisasi, RLS, dan IDOR:**
-  - 30/30 tabel memakai RLS (lokal, dan Preview dicek baca-saja: 0 tabel tanpa RLS);
-  - setiap kebijakan memakai `has_any_role`, `is_operator`, `is_reviewer`, atau `has_role(admin)`;
-  - semua penulisan event lewat fungsi SECURITY DEFINER dengan pemeriksaan peran;
-  - semua fungsi DEFINER punya `search_path` tetap;
-  - yang bisa dipanggil `anon` hanya `ingest_device_{pair,config,push}` (ditandatangani HMAC dan
-    diperiksa di database) dan `norm_name`.
-- **Endpoint:**
-  - `/api/device/{pair,config,push}`: batas ukuran body, validasi header, 405 untuk metode lain,
-    tanpa log isi pesan;
-  - `/share`: lihat T3-01;
-  - halaman lain dirender dengan data dari RLS.
-- **SQL injection:**
-  - tidak ada SQL dinamis dari input (satu `format(%I)` di 0004 hanya memakai nama dari katalog);
-  - klien memakai query berparameter supabase-js; satu filter string diperbaiki (T3-04).
-- **XSS:** tidak ada sink berbahaya (lihat T3-08).
-- **Validasi input:** zod di form; batas panjang pesan; validasi ulang di database (0005 + 0008).
-- **HTTPS:** `workers.dev` berada di TLD `.dev` yang masuk daftar HSTS preload. HSTS kini juga dikirim
-  sebagai header.
-- **Rahasia:**
-  - repo dan seluruh riwayat git dipindai (service_role, sb_secret, private key, token GitHub,
-    Anthropic, AWS, Slack): **tidak ada rahasia**, hanya kunci publik (publishable);
-  - keystore Android tidak ada di repo.
-- **SCA:** `bun audit` (lihat T3-06).
-- **SAST:**
-  - semgrep tidak bisa dipakai, karena registry aturannya diblokir jaringan;
-  - diganti tinjauan terarah dengan grep (SQL dinamis, sink XSS, redirect, filter string).
-- **DAST:**
-  - pemeriksaan pasif saja: header GET di Preview dan di build Worker lokal;
-  - **tidak ada serangan aktif ke Preview**.
-- **CI/CD dan konfigurasi Claude:**
-  - repo tidak memiliki `.github/workflows`, `CLAUDE.md`, `.claude/` (skills, hooks), atau `.mcp.json`;
-    instruksi agen hanya ada di `AGENTS.md`;
-  - skrip `package.json` aman, tanpa skrip lifecycle atau `trustedDependencies`;
-  - `bunfig.toml` menahan paket berumur < 24 jam (pelindung rantai pasok).
+## 5. Temuan lain
 
-## 7. Hasil pemeriksaan kode
+### Sudah ditutup (di branch ini)
 
-| Pemeriksaan                                                                | Hasil                   |
-| -------------------------------------------------------------------------- | ----------------------- |
-| Vitest (seluruh tes aplikasi)                                              | 319/319 lulus (23 file) |
-| TypeScript `tsc --noEmit`                                                  | bersih                  |
-| ESLint + Prettier (file yang berubah)                                      | bersih                  |
-| Build (`bun run build`, Worker Cloudflare)                                 | berhasil                |
-| Header keamanan pada build Worker lokal (`/auth`, `/`, `/api/device/push`) | semua header ada        |
+| ID         | Risiko                | Ringkasan                                                                              |
+| ---------- | --------------------- | -------------------------------------------------------------------------------------- |
+| F-1 (kode) | Medium                | Penjaga database 0008 (aktif setelah 0008 dijalankan).                                 |
+| T3-12      | High                  | Trik teks menyembunyikan kata rencana (bagian 3b).                                     |
+| T3-10      | Medium                | Pemalsuan sumber atau metadata pesan oleh operator (bagian 3b).                        |
+| T3-01      | Medium                | `/share` memproses teks dari link tanpa ketukan, sekarang perlu satu ketukan.          |
+| T3-02      | Low                   | Header keamanan browser (anti-clickjacking, nosniff, HSTS, dll.).                      |
+| T3-04      | Low                   | ID dari address bar dimasukkan ke filter, kini hanya UUID.                             |
+| T3-05      | Low                   | Hak tabel bawaan TRUNCATE/TRIGGER/REFERENCES dicabut; `search_path` pembantu dipasang. |
+| T3-06      | High (dependensi dev) | `ws`, `semver`, `minimatch` diperbarui di `bun.lock`.                                  |
 
-## 8. Keamanan pekerjaan
+### Belum ditutup
+
+| ID          | Risiko                | Kondisi sebenarnya                                                                                                                                                                                                                                                       | Rekomendasi                                                                                                                                           |
+| ----------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-4         | Low                   | Detail di bawah tabel.                                                                                                                                                                                                                                                   | Tidak perlu perubahan sekarang. Bila pemasangan HP terganggu: tunggu 10 menit atau buat kode baru. Rate limit Cloudflare opsional, butuh persetujuan. |
+| T3-06b      | Moderate (dev)        | `esbuild 0.18.20` lewat `drizzle-kit`. Celahnya hanya di server pengembangan esbuild (`serve`), yang tidak pernah dijalankan. `drizzle-kit` tidak dipakai di alur kerja sekarang: migration ditulis tangan dan `drizzle/migrations` hanya riwayat.                       | Pilihan: (a) terima risikonya; (b) hapus `drizzle-kit` dari devDependencies (perlu persetujuan, mengubah daftar paket).                               |
+| T3-09       | Info (turun dari Low) | `BootReceiver` Android diekspor. Kodenya hanya bereaksi pada `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`, dua siaran yang hanya boleh dikirim sistem Android. Akibat terburuk: penjadwalan ulang sinkronisasi dan laporan "aplikasi dimulai ulang" palsu, tanpa data bocor. | Tidak diubah sekarang (Android dibekukan). Saat uji HP fisik: tambah tes bahwa intent dari aplikasi lain diabaikan.                                   |
+| T3-11       | Low                   | CSP penuh (script/style) belum dipasang.                                                                                                                                                                                                                                 | Petakan skrip inline SSR dulu, di tahap berikutnya.                                                                                                   |
+| T3-13       | Info                  | Waktu kirim yang diketik operator di halaman Pesan Masuk menentukan tanggal kejadian bila pesan tidak menulis tanggal. Waktu kirim di masa depan ditolak. Siapa yang mengirim selalu tercatat.                                                                           | Diterima: operator memang bertanggung jawab atas waktu kirim yang ia isi.                                                                             |
+| F-5         | Info                  | Event masih diterima setelah CSOF.                                                                                                                                                                                                                                       | Keputusan spesifikasi pemilik.                                                                                                                        |
+| F-6         | Info                  | ID proyek Production ada di `.env` (hanya kunci publik).                                                                                                                                                                                                                 | Diterima.                                                                                                                                             |
+| Data BBA/BC | Info                  | Peran berlaku global.                                                                                                                                                                                                                                                    | Keputusan pemilik bila perlu dipisah.                                                                                                                 |
+
+**Rincian F-4 (rate limit):**
+
+- Permintaan HP tanpa tanda tangan sah ditolak sebelum apa pun disimpan. Nonce baru dicatat sesudah
+  tanda tangan cocok, jadi tabel tidak bisa digelembungkan.
+- Kode pasangan: 32¹⁰ kemungkinan, berlaku 10 menit, dan dikunci setelah 30 salah dalam 10 menit.
+  Menebaknya mustahil.
+- Risiko nyata yang tersisa: orang luar bisa **terus memicu kunci pemasangan** (sekitar 30 permintaan
+  per 10 menit), sehingga HP baru tidak bisa dipasangkan sementara.
+- Rate limit di Worker tidak menutup ini, karena API Supabase bisa dipanggil langsung dengan kunci publik.
+
+## 6. Daftar periksa Supabase Authentication (BELUM DIPERIKSA)
+
+Kredensial yang saya pakai tidak punya izin `auth_config_read`. **Saya tidak mengetahui nilai-nilai ini
+dan tidak mengarangnya.** Pemilik memeriksanya di dashboard Supabase **Preview** (`zlwlfngsjnwqhcwslggn`).
+Untuk Production, pemeriksaan dilakukan terpisah dan hanya dengan izin.
+
+| #   | Menu (dashboard Supabase)                                           | Yang dicek              | Yang disarankan                                                                                                                            | Status          |
+| --- | ------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| 1   | Authentication → Sign In / Providers → "Allow new users to sign up" | Pendaftaran terbuka?    | Matikan bila semua akun dibuat oleh admin. Bila tetap terbuka: akun baru tanpa peran tidak bisa membaca data apa pun (sudah diuji di RLS). | belum diperiksa |
+| 2   | Providers → Email → "Confirm email"                                 | Konfirmasi email aktif? | Aktif. Admin pertama hanya untuk email yang ditetapkan **dan sudah dikonfirmasi**.                                                         | belum diperiksa |
+| 3   | Providers → Email → panjang dan jenis karakter password             | Minimal berapa?         | ≥ 8 (lebih baik 10), campuran huruf dan angka.                                                                                             | belum diperiksa |
+| 4   | "Prevent use of leaked passwords"                                   | Aktif?                  | Aktifkan bila tersedia di paket yang dipakai. Fitur ini mungkin hanya ada di paket berbayar; jangan berlangganan tanpa keputusan pemilik.  | belum diperiksa |
+| 5   | URL Configuration → Site URL dan Redirect URLs                      | Isinya?                 | Hanya `https://jettyflow-preview.adriansyahagil97.workers.dev` (tanpa wildcard `*`).                                                       | belum diperiksa |
+| 6   | Sessions / JWT expiry                                               | Berapa detik?           | ≤ 3600; rotasi refresh token aktif.                                                                                                        | belum diperiksa |
+| 7   | Rate Limits                                                         | Angka bawaan diubah?    | Tetap bawaan atau lebih ketat.                                                                                                             | belum diperiksa |
+| 8   | Anonymous sign-ins                                                  | Aktif?                  | Mati.                                                                                                                                      | belum diperiksa |
+| 9   | Provider lain (Phone, Google, dll.)                                 | Aktif?                  | Mati bila tidak dipakai.                                                                                                                   | belum diperiksa |
+| 10  | Multi-Factor (TOTP)                                                 | Tersedia untuk admin?   | Disarankan untuk akun admin.                                                                                                               | belum diperiksa |
+| 11  | CAPTCHA (Turnstile/hCaptcha) pada daftar dan masuk                  | Aktif?                  | Opsional, bila pendaftaran tetap terbuka.                                                                                                  | belum diperiksa |
+
+## 7. Daftar tes dan hasil (putaran akhir)
+
+Semua dijalankan di PostgreSQL 16 lokal sementara, setiap suite di database baru.
+
+| Tes                                                | 0000–0007         | 0000–0008                                                                                                                                                                      | Sesudah rollback |
+| -------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| `dbtest.sql` (Daily Activity)                      | 80/80             | 80/80                                                                                                                                                                          | 80/80            |
+| `dbtest_intake.sql`                                | 59/59             | 59/59                                                                                                                                                                          | 59/59            |
+| `dbtest_review.sql`                                | 23/23             | 23/23                                                                                                                                                                          | 23/23            |
+| `dbtest_device.sql`                                | 49/49             | 55/55                                                                                                                                                                          | 49/49            |
+| `dbtest_guard.sql`                                 | –                 | 37/37                                                                                                                                                                          | –                |
+| `dbtest_guard_deep.sql` (baru)                     | –                 | 49/49 (sebelum perbaikan: 35/49. Dari 14 yang gagal: 5 karena trik teks, yaitu 4 kebocoran ditambah 1 ringkasannya; 6 karena celah metadata; 3 karena kesalahan data uji saya) | –                |
+| `guard_corpus.ts`                                  | –                 | LULUS 151/0                                                                                                                                                                    | –                |
+| `parser_pipeline.ts` (pembaca asli → DB → laporan) | –                 | 71/71                                                                                                                                                                          | –                |
+| `stage2_e2e.ts` (HTTP → Worker → PostgREST)        | 126/126 (Tahap 2) | 128/128                                                                                                                                                                        | –                |
+| Vitest (aplikasi)                                  | –                 | 321/321                                                                                                                                                                        | –                |
+| `tsc --noEmit`, ESLint, Prettier, build Worker     | –                 | bersih, berhasil                                                                                                                                                               | –                |
+
+## 8. File yang berubah
+
+**Putaran akhir (`a17eac1`):**
+
+- `docs/jettflow/proposed-migrations/0008_reading_guard.sql`:
+  - normalisasi teks;
+  - `TEKS_TIDAK_WAJAR`;
+  - kata rencana E.T.A;
+  - bagian 8 (jejak bukti, trigger status).
+- `docs/jettflow/proposed-migrations/0008_reading_guard_down.sql`: pembatalan bagian 8 dan fungsi baru.
+- `docs/jettflow/db-tests/dbtest_guard_deep.sql`: baru, 49 pemeriksaan.
+- Tes yang diperbarui: `dbtest_intake.sql`, `dbtest_device.sql`, `stage2_e2e.ts`, `guard_corpus.ts`,
+  `README.md`.
+- Kode aplikasi:
+  - `src/lib/intake/rules-reader.ts` (E.T.A);
+  - `src/lib/intake/types.ts` (label `TEKS_TIDAK_WAJAR`);
+  - `src/test/fixtures/reader-cases.ts` dan `src/test/intake-parser-regression.test.ts` (2 kasus baru).
+
+**Putaran pertama (`133bda2`):** lihat pesan commit. Isinya 0008, header keamanan, `/share`, filter
+riwayat, dependensi, dan form perangkat.
+
+## 9. Yang memerlukan keputusan pemilik
+
+1. **Menjalankan 0008 di database Preview.** Rencananya:
+   - snapshot baca-saja sebelum dan sesudah;
+   - apply 2×;
+   - uji serangan F-1 dan trik teks lewat Preview;
+   - rollback tersedia.
+2. **Menggabungkan `feature/f1-security-tahap3` ke `dev`.** Link Preview ikut diperbarui. Perubahan yang
+   terlihat: tombol "Proses pesan ini" pada pesan dari Bagikan, dan form HP default mode bayangan.
+3. **Pemeriksaan Supabase Auth** (bagian 6) oleh pemilik.
+4. **Opsional:**
+   - hapus `drizzle-kit` (T3-06b);
+   - rate limit Cloudflare (F-4);
+   - CI GitHub Actions (kuota gratis GitHub).
+5. **Membuka mode otomatis HP:** hanya setelah uji HP fisik selesai dan ada izin tertulis perusahaan.
+
+## 10. Keamanan pekerjaan
 
 - `main` dan Production tidak disentuh.
-- Tidak ada migration yang dijalankan di Preview maupun Production.
+- 0008 tidak dijalankan di Preview maupun Production.
 - Data Preview tidak diubah; hanya query metadata baca-saja.
-- AI dan API berbayar tetap mati.
+- AI dan layanan berbayar tetap mati.
 - Tidak ada rahasia yang dicetak.
-- Branch fitur **belum** digabung ke `dev`, sehingga Cloudflare Preview belum berubah.
+- Branch belum digabung ke `dev`.
