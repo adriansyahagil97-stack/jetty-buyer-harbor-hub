@@ -34,7 +34,9 @@ export type MessageRow = {
   reader: string | null;
   processing_status: string;
   processing_error: string | null;
-  processing_result: IntakeResult | null;
+  // Result without review details (migration 0010); the full result is for Administrator and
+  // Coordinator only, through the Review Queue.
+  processing_outcome: IntakeResult | null;
 };
 
 export const recentMessagesQuery = () =>
@@ -44,7 +46,7 @@ export const recentMessagesQuery = () =>
       const { data, error } = await db
         .from("incoming_messages")
         .select(
-          "id, channel, source_type, raw_text, received_at, sent_at, chat_label, is_test, reader, processing_status, processing_error, processing_result",
+          "id, channel, source_type, raw_text, received_at, sent_at, chat_label, is_test, reader, processing_status, processing_error, processing_outcome",
         )
         .order("received_at", { ascending: false })
         .limit(20);

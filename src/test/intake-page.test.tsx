@@ -14,9 +14,13 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 const submitMessage = vi.fn();
+let recentMessages: unknown[] = [];
 vi.mock("@/lib/intake/intake-api", () => ({
   submitMessage: (...args: unknown[]) => submitMessage(...args),
-  recentMessagesQuery: () => ({ queryKey: ["intake", "recent"], queryFn: async () => [] }),
+  recentMessagesQuery: () => ({
+    queryKey: ["intake", "recent"],
+    queryFn: async () => recentMessages,
+  }),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="#x">{children}</a>,
@@ -49,11 +53,11 @@ const outcome: IntakeOutcome = {
   ],
 };
 
-function renderPage(text = "") {
+function renderPage(text = "", canReview = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <IntakePage initialText={text} canOperate />
+      <IntakePage initialText={text} canOperate canReview={canReview} />
     </QueryClientProvider>,
   );
 }
@@ -61,11 +65,13 @@ function renderPage(text = "") {
 describe("Pesan Masuk page", () => {
   beforeEach(() => {
     submitMessage.mockReset();
+    recentMessages = [];
   });
 
   it("sends the pasted text as a test message with the send time, and shows each outcome", async () => {
     submitMessage.mockResolvedValue(outcome);
-    renderPage("[UJI] BG UJI BG 01\n19-12-2026\n08:30 Alongside");
+    // Coordinator view: the review reason is shown (non-reviewers: see the R-2 tests below).
+    renderPage("[UJI] BG UJI BG 01\n19-12-2026\n08:30 Alongside", true);
     fireEvent.change(screen.getByLabelText(/Waktu pesan dikirim/), {
       target: { value: "2026-12-19T08:35" },
     });
@@ -160,5 +166,75 @@ describe("Pesan Masuk page", () => {
     renderPage();
     fireEvent.click(screen.getByText("Sandar (A/S)"));
     expect((screen.getByLabelText("Isi pesan") as HTMLTextAreaElement).value).toMatch(/^\[UJI\]/);
+  });
+});
+
+// R-2: review details and the Review Queue link only for Administrator and Coordinator.
+describe("Pesan Masuk page, review details by role", () => {
+  const reviewOnly: IntakeOutcome = {
+    message_id: "m2",
+    reader: "rules-v1",
+    status: "NEEDS_REVIEW",
+    applied: 0,
+    duplicates: 0,
+    reviews: 1,
+    duplicate_message: false,
+    // What the database returns to an Activity Creator since migration 0010: no reasons, no task id.
+    items: [{ index: 0, status: "REVIEW", event_type: "STOP_LOADING" }],
+  };
+
+  beforeEach(() => {
+    submitMessage.mockReset();
+    recentMessages = [];
+  });
+
+  async function send(canReview: boolean, result: IntakeOutcome) {
+    submitMessage.mockResolvedValue(result);
+    renderPage("[UJI] JETTY 1\n19-12-2026\n10:15 Stop Loading hujan", canReview);
+    fireEvent.click(screen.getByRole("button", { name: "Proses pesan" }));
+    await screen.findByText(/perlu review/);
+  }
+
+  it("Activity Creator: no Review Queue link, no reasons, a plain 'waiting' note", async () => {
+    // Even if an answer still carried reasons (an older server), the page does not show them.
+    await send(false, { ...reviewOnly, items: [outcome.items[1]!] });
+    expect(screen.queryByText("Lihat Review Queue")).toBeNull();
+    expect(screen.queryByText("Nama tongkang tidak disebut: Jetty 1")).toBeNull();
+    expect(screen.getByText("Menunggu pemeriksaan Administrator atau Coordinator.")).toBeTruthy();
+  });
+
+  it("Activity Creator: the filtered database answer still shows the outcome", async () => {
+    await send(false, reviewOnly);
+    expect(screen.getByText("1 perlu review")).toBeTruthy();
+    expect(screen.getByText("Perlu review")).toBeTruthy();
+    expect(screen.queryByText("Lihat Review Queue")).toBeNull();
+  });
+
+  it("Coordinator: sees the reason and the Review Queue link", async () => {
+    await send(true, outcome);
+    expect(screen.getByText("Lihat Review Queue")).toBeTruthy();
+    expect(screen.getByText("Nama tongkang tidak disebut: Jetty 1")).toBeTruthy();
+    expect(screen.queryByText("Menunggu pemeriksaan Administrator atau Coordinator.")).toBeNull();
+  });
+
+  it("lists recent messages from processing_outcome (the column every role may read)", async () => {
+    recentMessages = [
+      {
+        id: "m9",
+        channel: "PASTE",
+        source_type: "OTHER",
+        raw_text: "[UJI] JETTY 1 10:15 Stop Loading hujan",
+        received_at: "2026-12-19T02:20:00Z",
+        sent_at: null,
+        chat_label: "UJI GRUP",
+        is_test: true,
+        reader: "rules-v1",
+        processing_status: "NEEDS_REVIEW",
+        processing_error: null,
+        processing_outcome: { ...reviewOnly, duplicate_message: undefined },
+      },
+    ];
+    renderPage();
+    expect(await screen.findByText(/1 perlu review · UJI GRUP/)).toBeTruthy();
   });
 });

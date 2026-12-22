@@ -54,9 +54,12 @@ const MESSAGE_TONES: Record<string, StatusTone> = {
 export function IntakePage({
   initialText,
   canOperate,
+  canReview = false,
 }: {
   initialText: string;
   canOperate: boolean;
+  // Administrator or Coordinator: may see why an item waits for review and open the Review Queue.
+  canReview?: boolean;
 }) {
   const queryClient = useQueryClient();
   const recent = useQuery(recentMessagesQuery());
@@ -320,7 +323,7 @@ export function IntakePage({
         </p>
       )}
 
-      {result ? <ResultPanel result={result} /> : null}
+      {result ? <ResultPanel result={result} canReview={canReview} /> : null}
 
       <section className="space-y-3">
         <h2 className="font-display text-xl font-semibold">Pesan terakhir</h2>
@@ -348,8 +351,8 @@ export function IntakePage({
                 </div>
                 <p className="mt-1 break-words text-sm">{firstLine(message.raw_text)}</p>
                 <p className="text-xs text-muted-foreground">
-                  {message.processing_result
-                    ? resultSummary(message.processing_result)
+                  {message.processing_outcome
+                    ? resultSummary(message.processing_outcome)
                     : (message.processing_error ?? "")}
                   {message.chat_label ? ` · ${message.chat_label}` : ""}
                 </p>
@@ -362,7 +365,7 @@ export function IntakePage({
   );
 }
 
-function ResultPanel({ result }: { result: IntakeOutcome }) {
+function ResultPanel({ result, canReview }: { result: IntakeOutcome; canReview: boolean }) {
   return (
     <section aria-live="polite" className="space-y-3 rounded-lg border bg-card p-4 sm:p-6">
       <h2 className="font-display text-xl font-semibold">Hasil</h2>
@@ -384,12 +387,17 @@ function ResultPanel({ result }: { result: IntakeOutcome }) {
                 </span>
               ) : null}
             </div>
-            {item.reasons?.length ? (
+            {canReview && item.reasons?.length ? (
               <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
                 {item.reasons.map((reason, index) => (
                   <li key={`${reason.code}-${index}`}>{reasonLabel(reason)}</li>
                 ))}
               </ul>
+            ) : null}
+            {!canReview && item.status === "REVIEW" ? (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Menunggu pemeriksaan Administrator atau Coordinator.
+              </p>
             ) : null}
             {item.activity_id ? (
               <Link
@@ -403,7 +411,7 @@ function ResultPanel({ result }: { result: IntakeOutcome }) {
           </li>
         ))}
       </ul>
-      {result.reviews ? (
+      {canReview && result.reviews ? (
         <Link to="/review" className="text-sm text-primary underline-offset-4 hover:underline">
           Lihat Review Queue
         </Link>

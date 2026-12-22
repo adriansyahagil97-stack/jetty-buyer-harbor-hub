@@ -38,5 +38,11 @@ function Page() {
   const { text } = Route.useSearch();
   const { user } = Route.useRouteContext();
   const { data: account } = useSuspenseQuery(accountQuery(user.id));
-  return <IntakePage initialText={text ?? ""} canOperate={can(account.roles, "operate")} />;
+  return (
+    <IntakePage
+      initialText={text ?? ""}
+      canOperate={can(account.roles, "operate")}
+      canReview={can(account.roles, "review")}
+    />
+  );
 }
