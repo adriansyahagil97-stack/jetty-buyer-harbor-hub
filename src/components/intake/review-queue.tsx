@@ -8,6 +8,7 @@ import { ReviewDecisionDialog } from "@/components/intake/review-decision-dialog
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import type { AppRole } from "@/lib/account";
 import { activitiesQuery, referenceQuery, type ActivityRow } from "@/lib/activity-api";
 import {
   DECISION_LABELS,
@@ -23,7 +24,31 @@ import {
   type ReviewRow,
 } from "@/lib/intake/intake-api";
 import { reasonLabel } from "@/lib/intake/types";
+import { can } from "@/lib/permissions";
 import { formatWitaDateTime } from "@/lib/wita";
+
+// Shown instead of the queue to Staff and Activity Creators: since migration 0009 the database
+// returns no review items to them, so an empty list would look like "nothing to review".
+export function ReviewAccessRestricted() {
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader eyebrow="Operasional" title="Review Queue" />
+      <div role="status" className="rounded-lg border bg-card p-4 text-sm">
+        <p className="font-medium">Akses terbatas</p>
+        <p className="mt-1 text-muted-foreground">
+          Review Queue hanya dapat dibuka oleh Administrator dan Coordinator. Pesan yang perlu
+          diperiksa tetap ditangani oleh mereka; tidak ada data yang hilang.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// What /review shows for the signed-in person's roles.
+export function ReviewCenter({ roles }: { roles: AppRole[] }) {
+  if (!can(roles, "review")) return <ReviewAccessRestricted />;
+  return <ReviewQueuePage canDecide />;
+}
 
 // Doubtful items from incoming messages. Nothing is recorded until an Administrator or Coordinator
 // decides; every decision goes through resolve_review_task (migration 0006) and the same rules as

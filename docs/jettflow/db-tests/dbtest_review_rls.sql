@@ -21,11 +21,20 @@ create or replace function t.ingest(p_text text, p_items jsonb) returns jsonb la
 declare v jsonb;
 begin
   v := public.submit_incoming_message(p_text, 'PASTE', 'OTHER', '2026-12-19 12:00+08', 'UJI GRUP', 'UJI PENGIRIM', true, null);
-  return public.apply_message_extraction((v ->> 'id')::uuid, 'test', p_items);
+  return t.full(public.apply_message_extraction((v ->> 'id')::uuid, 'test', p_items));
 end $$;
 create or replace function t.item(p_type text, p_time text, p_evidence text, p_extra jsonb default '{}') returns jsonb
 language sql as $$
   select jsonb_build_object('event_type', p_type, 'time', p_time, 'date', '2026-12-19', 'confidence', 'high', 'evidence', p_evidence) || p_extra $$;
+-- The result the database stored for a message, read as the owner. Since 0010 the answer of
+-- apply_message_extraction to an operator who is not a reviewer leaves out review details
+-- (tested in dbtest_message_privacy.sql); these checks are about what the database decided.
+create or replace function t.full(p jsonb) returns jsonb
+language sql volatile security definer set search_path = public as $$
+  select case when p ? 'message_id' then
+    coalesce((select processing_result from public.incoming_messages where id = (p ->> 'message_id')::uuid), p)
+    || case when p ? 'already_processed' then jsonb_build_object('already_processed', p -> 'already_processed') else '{}'::jsonb end
+  else p end $$;
 grant execute on all functions in schema t to anon, authenticated;
 
 reset role;

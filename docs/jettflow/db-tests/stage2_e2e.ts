@@ -308,8 +308,21 @@ async function browserStep(
     result.items,
   );
   if (reason) {
-    const codes = result.items.flatMap((i) => (i.reasons ?? []).map((r) => r.code));
+    // The reason the database stored (owner view). Since 0010 the answer to an operator who is not a
+    // reviewer leaves review details out; that is checked just below.
+    const codes =
+      sqlJson<string[] | null>(
+        "select json_agg(r->>'code') from public.incoming_messages m, jsonb_array_elements(m.processing_result->'items') i, jsonb_array_elements(coalesce(i->'reasons','[]'::jsonb)) r where m.id = :'m';",
+        { m: result.message_id },
+      ) ?? [];
     ok("review", `${id}: alasan ${reason}`, codes.includes(reason), codes);
+    if (who !== "admin" && who !== "coordinator")
+      ok(
+        "privasi",
+        `${id}: jawaban untuk ${who} tanpa review_task_id dan alasan (0010)`,
+        !/review_task_id|"reasons"/.test(JSON.stringify(result.items)),
+        result.items,
+      );
   }
   const first = result.items[0];
   table.push({

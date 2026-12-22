@@ -24,7 +24,7 @@ language plpgsql as $$
 declare v jsonb;
 begin
   v := public.submit_incoming_message(p_text, 'PASTE', 'OTHER', p_sent_at, 'UJI GRUP', 'UJI PENGIRIM', true, null);
-  return public.apply_message_extraction((v ->> 'id')::uuid, 'test', p_items);
+  return t.full(public.apply_message_extraction((v ->> 'id')::uuid, 'test', p_items));
 end $$;
 create or replace function t.item(p_type text, p_time text, p_evidence text, p_extra jsonb default '{}') returns jsonb
 language sql as $$
@@ -38,6 +38,15 @@ $$;
 -- Since 0009 only admin and coordinator read review_tasks through RLS (see dbtest_review_rls.sql).
 create or replace function t.review_tasks_all() returns setof public.review_tasks
 language sql stable security definer set search_path = public as $$ select * from public.review_tasks $$;
+-- The result the database stored for a message, read as the owner. Since 0010 the answer of
+-- apply_message_extraction to an operator who is not a reviewer leaves out review details
+-- (tested in dbtest_message_privacy.sql); these checks are about what the database decided.
+create or replace function t.full(p jsonb) returns jsonb
+language sql volatile security definer set search_path = public as $$
+  select case when p ? 'message_id' then
+    coalesce((select processing_result from public.incoming_messages where id = (p ->> 'message_id')::uuid), p)
+    || case when p ? 'already_processed' then jsonb_build_object('already_processed', p -> 'already_processed') else '{}'::jsonb end
+  else p end $$;
 grant execute on all functions in schema t to authenticated;
 
 reset role;
@@ -87,7 +96,7 @@ select t.ok('activity created at 10:00 WITA on Jetty 1 for BBA', (select a.arriv
 select t.ok('ARV event marked AI with its message', (select source = 'AI' and message_id = (:'r1'::jsonb ->> 'message_id')::uuid and source_text = '10:00 Arrival at Jetty'
   from public.activity_events where activity_id = :'act' and event_type = 'ARV'));
 select t.ok('message linked to activity', exists (select 1 from public.activity_message_links where activity_id = :'act' and message_id = (:'r1'::jsonb ->> 'message_id')::uuid));
-select t.ok('message status PROCESSED with stored result', (select processing_status = 'PROCESSED' and processing_result ->> 'applied' = '1' and reader = 'test' from public.incoming_messages where id = (:'r1'::jsonb ->> 'message_id')::uuid));
+select t.ok('message status PROCESSED with stored result', (select processing_status = 'PROCESSED' and processing_outcome ->> 'applied' = '1' and t.full(:'r1'::jsonb) ->> 'applied' = '1' and reader = 'test' from public.incoming_messages where id = (:'r1'::jsonb ->> 'message_id')::uuid));
 select t.ok('reading kept in ai_extractions', exists (select 1 from public.ai_extractions where message_id = (:'r1'::jsonb ->> 'message_id')::uuid and model = 'test'));
 select public.apply_message_extraction((:'r1'::jsonb ->> 'message_id')::uuid, 'test', '[]') as r1b \gset
 select t.ok('applying the same message again changes nothing', (:'r1b'::jsonb ->> 'already_processed') = 'true'
@@ -203,8 +212,8 @@ select public.submit_incoming_message(E'[UJI] BG UJI BG 01\n15:00 Stop Loading h
 select t.ok('shared message stored once with channel SHARE and no send time',
   (:'sh2'::jsonb ->> 'duplicate') = 'true' and (:'sh1'::jsonb ->> 'id') = (:'sh2'::jsonb ->> 'id')
   and (select channel = 'SHARE' and sent_at is null from public.incoming_messages where id = (:'sh1'::jsonb ->> 'id')::uuid));
-select public.apply_message_extraction((:'sh1'::jsonb ->> 'id')::uuid, 'test',
-  jsonb_build_array(t.item('STOP_LOADING', '15:00', '15:00 Stop Loading hujan', '{"bg":"UJI BG 01","reason":"hujan","date":null}'))) as sh3 \gset
+select t.full(public.apply_message_extraction((:'sh1'::jsonb ->> 'id')::uuid, 'test',
+  jsonb_build_array(t.item('STOP_LOADING', '15:00', '15:00 Stop Loading hujan', '{"bg":"UJI BG 01","reason":"hujan","date":null}')))) as sh3 \gset
 select t.ok('no written date and no send time: review, the day is not guessed',
   t.status_of(:'sh3'::jsonb, 0) = 'REVIEW' and t.codes_of(:'sh3'::jsonb, 0) like '%TANGGAL_TIDAK_PASTI%', :'sh3');
 

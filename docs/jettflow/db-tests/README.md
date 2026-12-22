@@ -188,3 +188,44 @@ psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_review_rls.sql | grep 
   through the test-only owner view `t.review_tasks_all()`. They pass the same with and without 0009.
 - Rollback: `0009_review_tasks_reviewer_read_down.sql` restores the exact 0000 policy set, which
   reopens the finding.
+
+## Migration 0010: review details hidden from Staff and Activity Creators (finding R-1)
+
+`incoming_messages.processing_result` records, per item, the review task id, the review reasons, the
+proposed time and the candidate activity. Every role could read it, and `apply_message_extraction`
+returned it to any operator who asked about an already processed message.
+
+`0010_message_result_privacy.sql` (requires 0005–0009):
+
+- Adds `processing_outcome`: the same result without review details. A trigger keeps it in sync;
+  `processing_result` itself is never changed.
+- Column grants: signed-in users may read every column except `processing_result`. RLS policies are
+  unchanged. Anonymous users still read nothing.
+- `get_message_processing_result(id)`: the full result, for Administrator and Coordinator only.
+- `apply_message_extraction` answers non-reviewers without review details. The original function is
+  kept as `_apply_message_extraction_core` and nobody can call it directly.
+- It stops with `R1_REQUIRES_0009` when 0009 is not in place, and with another `R1_…` error when its
+  own result is off: protected column readable, any column grant for anon, a readable column missing for
+  authenticated, core callable, wrapper or trigger missing, `processing_outcome` out of sync.
+- If 0005 is ever re-applied, re-apply 0008, 0009 and 0010 after it. 0010 then takes the re-applied
+  function as the new core (it does not keep the old one).
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0010_message_result_privacy.sql   # twice
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_message_privacy.sql | grep -E '\|f\||^[0-9]+\|[0-9]+\|[0-9]+$'
+```
+
+- Expected: `45|0|45`. With 0009 but without 0010 the same file shows `12|21|33`: 21 checks fail, which is
+  the finding, and 12 cannot run because `processing_outcome` does not exist yet.
+- Since 0010 an operator's answer no longer carries review details. The suites that check what the
+  database stored read it through the test-only owner view `t.full(...)` (VOLATILE, so it sees rows
+  written by the same statement). `dbtest_intake` now needs 0010 (one check reads `processing_outcome`).
+- `stage2_e2e.ts` reads review reasons from the stored row and checks that the answer to an Activity
+  Creator has none: expected `140|0|140`.
+- Rollback: `0010_message_result_privacy_down.sql`. It restores the functions (body and grants), table
+  and column grants, policies and triggers of 0009 exactly; `processing_outcome` stays as an unused
+  column. It reopens the finding.
+- Preview runs PostgreSQL 17. All suites above, the API checks and `stage2_e2e.ts` give the same results
+  on PostgreSQL 16 and 17.12 (local 17.12 binaries from the `@embedded-postgres/linux-x64` npm package).
+- The app reads `processing_outcome` (Pesan Masuk). Deploy the app change and 0010 together: the old
+  app asks for `processing_result` and gets "permission denied" once 0010 is applied.
