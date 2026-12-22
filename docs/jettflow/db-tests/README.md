@@ -166,3 +166,25 @@ Each suite needs its own fresh database. Expected last lines with 0000–0008:
     with fewer rights than they started with.)
   - Data in activities, events, messages, reviews, sequences and devices is not changed by apply,
     re-apply or rollback.
+
+## Migration 0009: Review Queue readable by admin and coordinator only
+
+`0009_review_tasks_reviewer_read.sql` replaces the SELECT policy "review read" on `review_tasks`:
+`has_any_role` (every role) becomes `is_reviewer` (admin, coordinator). If any other permissive
+SELECT/ALL policy is on the table, the migration stops and changes nothing.
+
+On a fresh database with 0000–0008 applied:
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0009_review_tasks_reviewer_read.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0009_review_tasks_reviewer_read.sql   # re-run
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_review_rls.sql | grep -E '\|f\||^[0-9]+\|[0-9]+\|[0-9]+$'
+```
+
+- Expected: `31|0|31`. Without 0009, the same file shows `19|12|31`, which is the finding.
+- With 0009, every suite in the table above still gives its expected line.
+- `dbtest_intake`, `dbtest_review`, `dbtest_guard` and `dbtest_guard_deep` check stored review tasks
+  while signed in as an Activity Creator. Since 0009 that user rightly sees none, so those checks read
+  through the test-only owner view `t.review_tasks_all()`. They pass the same with and without 0009.
+- Rollback: `0009_review_tasks_reviewer_read_down.sql` restores the exact 0000 policy set, which
+  reopens the finding.

@@ -34,6 +34,10 @@ create or replace function t.status_of(p jsonb, i integer) returns text language
 create or replace function t.codes_of(p jsonb, i integer) returns text language sql as $$
   select coalesce(string_agg(r ->> 'code', ','), '') from jsonb_array_elements(coalesce(p -> 'items' -> i -> 'reasons', '[]')) r
 $$;
+-- Owner view of review_tasks, only for checking what was stored while signed in as an operator.
+-- Since 0009 only admin and coordinator read review_tasks through RLS (see dbtest_review_rls.sql).
+create or replace function t.review_tasks_all() returns setof public.review_tasks
+language sql stable security definer set search_path = public as $$ select * from public.review_tasks $$;
 grant execute on all functions in schema t to authenticated;
 
 reset role;
@@ -108,7 +112,7 @@ select t.ok('different A/S time: REVIEW conflict, stored A/S unchanged', t.statu
   and t.codes_of(:'r4'::jsonb, 0) = 'KONFLIK_DENGAN_DATA_TERSIMPAN'
   and (select occurred_at = '2026-12-19 10:30+08' from public.activity_events where activity_id = :'act' and event_type = 'AS'), :'r4');
 select t.ok('conflict creates an OPEN review task with the proposal', (select status = 'OPEN' and activity_id = :'act' and proposed_item ->> 'time' = '11:00'
-  from public.review_tasks where message_id = (:'r4'::jsonb ->> 'message_id')::uuid));
+  from t.review_tasks_all() where message_id = (:'r4'::jsonb ->> 'message_id')::uuid));
 select t.ok('message status NEEDS_REVIEW', (select processing_status = 'NEEDS_REVIEW' from public.incoming_messages where id = (:'r4'::jsonb ->> 'message_id')::uuid));
 select t.ingest(E'[UJI] UJI BG 01 COMM 10:40', jsonb_build_array(t.item('COMM', '10:40', 'UJI BG 01 COMM 10:40', '{"bg":"UJI BG 01"}'))) as r5 \gset
 select t.ok('reported COMM equal to the calculated one: DUPLICATE', t.status_of(:'r5'::jsonb, 0) = 'DUPLICATE', :'r5');
@@ -166,7 +170,7 @@ select t.ingest(E'[UJI] TB UJI TB 77 BG UJI BG 01 13:55 Final Draft', jsonb_buil
 select t.ok('different tug: REVIEW', t.codes_of(:'r20'::jsonb, 0) = 'TB_BERBEDA', :'r20');
 select t.ingest(E'[UJI] JETTY 1\n14:05 Final Draft', jsonb_build_array(t.item('FINAL_DRAFT', '14:05', '14:05 Final Draft', '{"jetty":"1"}'))) as r21 \gset
 select t.ok('no barge named: REVIEW with the jetty''s activity as candidate', t.codes_of(:'r21'::jsonb, 0) = 'TONGKANG_TIDAK_DISEBUT'
-  and (select :'act' = any(candidate_activity_ids) from public.review_tasks where message_id = (:'r21'::jsonb ->> 'message_id')::uuid), :'r21');
+  and (select :'act' = any(candidate_activity_ids) from t.review_tasks_all() where message_id = (:'r21'::jsonb ->> 'message_id')::uuid), :'r21');
 select t.ingest(E'[UJI] JETTY 2 UJI BG 01 14:05 Final Draft', jsonb_build_array(t.item('FINAL_DRAFT', '14:05', '14:05 Final Draft', '{"bg":"UJI BG 01","jetty":"2"}'))) as r22 \gset
 select t.ok('different jetty: REVIEW (no automatic move)', t.codes_of(:'r22'::jsonb, 0) = 'JETTY_BERBEDA', :'r22');
 -- The jetty is written so that the company check is the one tested (since 0008 an ARV without a jetty

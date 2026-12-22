@@ -54,6 +54,10 @@ create or replace function t.counts() returns text language sql security definer
   select (select count(*) from public.activities) || '/' || (select count(*) from public.activity_events) || '/'
     || (select coalesce(string_agg(last_number::text, ',' order by buyer_id), '') from public.berthing_sequences)
 $$;
+-- Owner view of review_tasks, only for checking what was stored while signed in as an operator.
+-- Since 0009 only admin and coordinator read review_tasks through RLS (see dbtest_review_rls.sql).
+create or replace function t.review_tasks_all() returns setof public.review_tasks
+language sql stable security definer set search_path = public as $$ select * from public.review_tasks $$;
 grant execute on all functions in schema t to anon, authenticated;
 
 reset role;
@@ -101,7 +105,7 @@ select t.ok('D1 exactly one stop and one continue (Gunung 3, 12:40) recorded', t
   and t.nev('UJI BG 81', 'CONTINUE_LOADING') = 1 and t.nev('UJI BG 81', 'COMP') = 0
   and (select gunung = 3 and occurred_at = '2026-12-19 12:40+08' from public.activity_events where event_type = 'CONTINUE_LOADING'));
 select t.ok('D1 message NEEDS_REVIEW, three review tasks', (:'d1'::jsonb ->> 'status') = 'NEEDS_REVIEW'
-  and (select count(*) from public.review_tasks where message_id = (:'d1'::jsonb ->> 'message_id')::uuid) = 3);
+  and (select count(*) from t.review_tasks_all() where message_id = (:'d1'::jsonb ->> 'message_id')::uuid) = 3);
 
 -- ===== D2. no alias or format slips past the guard =====
 select t.counts() as c_d2 \gset

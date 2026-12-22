@@ -28,6 +28,10 @@ $$;
 create or replace function t.task_of(p jsonb, i integer) returns uuid language sql as $$ select (p -> 'items' -> i ->> 'review_task_id')::uuid $$;
 create or replace function t.resolve(p_task uuid, p_decision text, p_note text default null, p_activity uuid default null, p_item jsonb default null) returns jsonb
 language sql as $$ select public.resolve_review_task(p_task, p_decision, p_note, p_activity, p_item) $$;
+-- Owner view of review_tasks, only for checking what was stored while signed in as an operator.
+-- Since 0009 only admin and coordinator read review_tasks through RLS (see dbtest_review_rls.sql).
+create or replace function t.review_tasks_all() returns setof public.review_tasks
+language sql stable security definer set search_path = public as $$ select * from public.review_tasks $$;
 grant execute on all functions in schema t to authenticated;
 
 reset role;
@@ -65,7 +69,7 @@ select t.ingest(E'[UJI] TB UJI TB 02\nBG UJI BG 02\n19-12-2026\n09:10 Arrival',
 select t.task_of(:'nobarge'::jsonb, 0) as t_nobarge, t.task_of(:'conflict'::jsonb, 0) as t_conflict,
        t.task_of(:'undated'::jsonb, 0) as t_undated, t.task_of(:'nocompany'::jsonb, 0) as t_nocompany \gset
 select t.ok('setup: four items wait in the queue',
-  (select count(*) from public.review_tasks where status = 'OPEN') = 4
+  (select count(*) from t.review_tasks_all() where status = 'OPEN') = 4
   and :'t_nobarge' <> '' and :'t_conflict' <> '' and :'t_undated' <> '' and :'t_nocompany' <> '');
 
 -- ===== who may decide =====
