@@ -7,6 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationFilterTest {
+    private companion object {
+        const val GROUP_ID = "120363000000000001@g.us"
+        const val OTHER_GROUP_ID = "120363999999999999@g.us"
+    }
+
     private val allowed = listOf(AllowedGroup("[UJI] JETTYFLOW", null))
     private var textReads = 0
 
@@ -15,10 +20,12 @@ class NotificationFilterTest {
         group: Boolean = true,
         title: String? = "[UJI] JETTYFLOW",
         summary: Boolean = false,
-        shortcut: String? = null,
+        // Every real WhatsApp group notification is expected to carry the group id (checked on a phone in M3).
+        shortcut: String? = GROUP_ID,
         number: Int = 0,
+        otherProfile: Boolean = false,
         lines: List<RawMessage> = listOf(RawMessage("UJI Operator", "BG UJI BG 05\n19:55 Stop Loading hujan", 1766140000000L)),
-    ) = RawNotification(packageName, summary, group, title, shortcut, number) {
+    ) = RawNotification(packageName, summary, group, title, shortcut, number, otherProfile) {
         textReads++
         lines
     }
@@ -90,8 +97,115 @@ class NotificationFilterTest {
         assertEquals("120363012345678901@g.us", NotificationFilter.groupKeyOf("120363012345678901@g.us"))
         assertNull(NotificationFilter.groupKeyOf("6281234567890@s.whatsapp.net"))
         assertNull(NotificationFilter.groupKeyOf("some-shortcut"))
-        val captured = NotificationFilter.decide(notification(shortcut = "6281234567890@s.whatsapp.net"), allowed) as Decision.Captured
-        assertNull(captured.messages.single().groupKey)
+        val captured = NotificationFilter.decide(notification(), allowed) as Decision.Captured
+        assertEquals(GROUP_ID, captured.messages.single().groupKey)
+    }
+
+    // ---- Phase 3A (T1): a group is identified by its group id, never by its name alone ----
+
+    private val pinned = listOf(AllowedGroup("[UJI] JETTYFLOW", GROUP_ID))
+
+    @Test
+    fun t1ValidPinnedIdIsCaptured() {
+        val captured = NotificationFilter.decide(notification(shortcut = GROUP_ID), pinned) as Decision.Captured
+        assertEquals(GROUP_ID, captured.messages.single().groupKey)
+        assertEquals(1, textReads)
+    }
+
+    @Test
+    fun t2MissingIdIsNotSentAndNotGuessedEvenForAnAllowedName() {
+        for (missing in listOf(null, "", "  ", "some-shortcut", "120363000000000001")) {
+            for (groups in listOf(pinned, allowed)) {
+                val decision = NotificationFilter.decide(notification(shortcut = missing), groups)
+                assertEquals("$missing", Decision.Ignored(IgnoreReason.GROUP_ID_MISSING, groups.single()), decision)
+            }
+        }
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun t3DifferentIdForAPinnedGroupIsRefused() {
+        assertEquals(Decision.Ignored(IgnoreReason.NOT_ALLOWED), NotificationFilter.decide(notification(shortcut = OTHER_GROUP_ID), pinned))
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun t4SameNameDifferentIdIsRefusedOnceTheIdIsPinned() {
+        // Another group renamed to "[UJI] JETTYFLOW" (case and spaces changed too).
+        val decision = NotificationFilter.decide(notification(title = "[uji]  JETTYFLOW", shortcut = OTHER_GROUP_ID), pinned)
+        assertEquals(Decision.Ignored(IgnoreReason.NOT_ALLOWED), decision)
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun t5PersonIdsAreNeverGroupIds() {
+        for (id in listOf("6281234567890@s.whatsapp.net", "123456789012345@lid", "6281234567890@c.us")) {
+            assertNull(NotificationFilter.groupKeyOf(id))
+            assertEquals(id, Decision.Ignored(IgnoreReason.NOT_GROUP), NotificationFilter.decide(notification(shortcut = id), pinned))
+        }
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun t6BroadcastStatusAndChannelIdsAreNeverGroupIds() {
+        for (id in listOf("1234567890@broadcast", "status@broadcast", "120363000000000009@newsletter", "120363000000000001@g.us.evil")) {
+            assertNull(NotificationFilter.groupKeyOf(id))
+            assertEquals(id, Decision.Ignored(IgnoreReason.NOT_GROUP), NotificationFilter.decide(notification(shortcut = id), pinned))
+        }
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun t7GroupNotRegisteredIsRefusedEvenWithAValidId() {
+        val decision = NotificationFilter.decide(notification(title = "[UJI] GRUP LAIN", shortcut = OTHER_GROUP_ID), pinned)
+        assertEquals(Decision.Ignored(IgnoreReason.NOT_ALLOWED), decision)
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun t8RenamedGroupIsHeldUntilRegisteredAgain() {
+        // The pinned group itself was renamed in WhatsApp: same id, new name. Not sent; the admin is told.
+        val decision = NotificationFilter.decide(notification(title = "[UJI] JETTYFLOW BARU", shortcut = GROUP_ID), pinned)
+        assertEquals(Decision.Ignored(IgnoreReason.GROUP_RENAMED, pinned.single()), decision)
+        assertEquals(0, textReads)
+        // Once the admin registers the new name (a new, unpinned entry), it is captured again.
+        val registered = listOf(AllowedGroup("[UJI] JETTYFLOW BARU", null))
+        assertTrue(NotificationFilter.decide(notification(title = "[UJI] JETTYFLOW BARU", shortcut = GROUP_ID), registered) is Decision.Captured)
+    }
+
+    @Test
+    fun aPersonsChatIdIsNeverAGroupEvenWithTheGroupFlagAndAnAllowedName() {
+        // Main phone: a contact, a broadcast list, Status or a channel named like an allowed group, even if a
+        // WhatsApp version marked it as a group conversation, is dropped before any text is read.
+        for (id in listOf(
+            "6281234567890@s.whatsapp.net",
+            "123456789012345@lid",
+            "status@broadcast",
+            "1234567890@broadcast",
+            "120363000000000009@newsletter",
+        )) {
+            assertEquals(id, Decision.Ignored(IgnoreReason.NOT_GROUP), NotificationFilter.decide(notification(shortcut = id), allowed))
+        }
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun regularWhatsAppOnTheSamePhoneIsDroppedWithoutReadingAnything() {
+        // Main phone with both apps: a WhatsApp Messenger group with exactly the allowed name and id.
+        val decision = NotificationFilter.decide(
+            notification(packageName = "com.whatsapp", shortcut = "120363000000000001@g.us"),
+            listOf(AllowedGroup("[UJI] JETTYFLOW", "120363000000000001@g.us")),
+        )
+        assertEquals(Decision.Ignored(IgnoreReason.OTHER_APP), decision)
+        assertEquals(0, textReads)
+    }
+
+    @Test
+    fun aSecondCopyOfWhatsAppBusinessInAnotherProfileIsDropped() {
+        // "Dual Messenger" or a work profile: same package, another number. Not read, not sent.
+        val decision = NotificationFilter.decide(notification(otherProfile = true), allowed)
+        assertEquals(Decision.Ignored(IgnoreReason.OTHER_PROFILE), decision)
+        assertEquals(0, textReads)
     }
 
     @Test

@@ -224,9 +224,11 @@ async function push(items: unknown[], opts: PushOpts = {}) {
   return { status: res.status, json, text, nonce, body };
 }
 let seq = 0;
+// Since Phase 3A the phone sends only messages that carry the WhatsApp group id of the chat.
+const GROUP_KEY = "120363000000000001@g.us";
 const item = (text: string, extra: Record<string, unknown> = {}) => ({
   kind: "message", id: `JF-STAGE2-TEST-${String(++seq).padStart(3, "0")}`, app: "com.whatsapp.w4b", group: true,
-  group_title: GROUP, sender: "UJI Operator", text, posted_at: Date.now() - 60_000, ...extra,
+  group_title: GROUP, group_key: GROUP_KEY, sender: "UJI Operator", text, posted_at: Date.now() - 60_000, ...extra,
 }); // prettier-ignore
 const messageRow = (text: string) =>
   sqlJson<{ id: string; status: string; channel: string; reader: string; device: boolean } | null>(
@@ -816,7 +818,10 @@ ok(
 const fields = await push([
   item(`${BBA1} Stop Loading tanpa waktu kirim 15:10 ${D}`, { posted_at: undefined }),
   item(`${BBA1} Stop Loading bukan grup 15:20 ${D}`, { group: false }),
-  item(`${BBA1} Stop Loading grup lain 15:30 ${D}`, { group_title: "[UJI] GRUP LAIN" }),
+  item(`${BBA1} Stop Loading grup lain 15:30 ${D}`, {
+    group_title: "[UJI] GRUP LAIN",
+    group_key: "120363999999999999@g.us",
+  }),
   item("z".repeat(8001)),
   item(`${BBA1} Stop Loading waktu kirim masa depan 15:40 ${D}`, {
     posted_at: Date.now() + 3_600_000,
@@ -826,6 +831,7 @@ const fields = await push([
     id: "JF-STAGE2-TEST-TIPE",
     group: true,
     group_title: GROUP,
+    group_key: GROUP_KEY,
     text: 123,
     posted_at: "kemarin",
   },
@@ -850,6 +856,40 @@ ok(
       ]),
   fieldStatuses,
 );
+// Phase 3A (migration 0011): through the real Worker, a group is never recognised by its name alone.
+if (
+  sql(
+    "select position('REJECTED_GROUP_ID_MISSING' in pg_get_functiondef('public.ingest_device_push(uuid,bigint,text,text,text,text,jsonb)'::regprocedure)) > 0;",
+  ) === "t"
+) {
+  const msgsT1 = sql("select count(*) from public.incoming_messages;");
+  const ids = await push([
+    item(`${BBA1} Stop Loading tanpa ID grup 15:50 ${D}`, { group_key: undefined }),
+    item(`${BBA1} Stop Loading ID pribadi 15:51 ${D}`, {
+      group_key: "6281234567890@s.whatsapp.net",
+    }),
+    item(`${BBA1} Stop Loading ID siaran 15:52 ${D}`, { group_key: "status@broadcast" }),
+    item(`${BBA1} Stop Loading ID lain nama sama 15:53 ${D}`, {
+      group_key: "120363555555555555@g.us",
+    }),
+    item(`${BBA1} Stop Loading ganti nama 15:54 ${D}`, { group_title: `${GROUP} BARU` }),
+  ]);
+  ok(
+    "validasi",
+    "T1 (0011): tanpa ID grup / ID pribadi / ID siaran / ID lain bernama sama / grup ganti nama -> ditolak tanpa disimpan",
+    ids.status === 200 &&
+      JSON.stringify((ids.json.results ?? []).map((r) => r["status"])) ===
+        JSON.stringify([
+          "REJECTED_GROUP_ID_MISSING",
+          "REJECTED_NOT_GROUP",
+          "REJECTED_NOT_GROUP",
+          "REJECTED_GROUP",
+          "REJECTED_GROUP_RENAMED",
+        ]) &&
+      sql("select count(*) from public.incoming_messages;") === msgsT1,
+    ids.json.results,
+  );
+}
 // An empty, missing or repeated item id refuses the whole batch at the Worker (readings are keyed by id).
 const msgsIds = sql("select count(*) from public.incoming_messages;");
 const emptyId = await push([{ ...item(`${BBA1} Stop Loading id kosong 15:46 ${D}`), id: "" }]);

@@ -54,9 +54,20 @@ class ListenerService : NotificationListenerService() {
         when (decision) {
             is Decision.Ignored -> when (decision.reason) {
                 IgnoreReason.OTHER_APP -> prefs.increment("dropped_other_app")
+                IgnoreReason.OTHER_PROFILE -> prefs.increment("dropped_other_profile")
                 IgnoreReason.SUMMARY -> prefs.increment("dropped_summary")
                 IgnoreReason.NOT_GROUP -> prefs.increment("dropped_not_group")
                 IgnoreReason.NOT_ALLOWED -> prefs.increment("dropped_not_allowed")
+                // An allowed group whose notification had no group id, or whose id now has another name: not
+                // sent, not guessed. The administrator is told (at most every 10 minutes), without any text.
+                IgnoreReason.GROUP_ID_MISSING -> {
+                    prefs.increment("dropped_no_group_id")
+                    decision.allowedGroup?.let { reportAtMostEvery10Minutes(prefs, "GROUP_ID_MISSING", it.title) }
+                }
+                IgnoreReason.GROUP_RENAMED -> {
+                    prefs.increment("dropped_renamed")
+                    decision.allowedGroup?.let { reportAtMostEvery10Minutes(prefs, "GROUP_RENAMED", it.title) }
+                }
                 IgnoreReason.NO_MESSAGES -> {
                     // An allowed group whose notification had no readable lines: WhatsApp changed its format?
                     if (System.currentTimeMillis() - prefs.lastFormatGapAt > 10 * 60_000L) {
@@ -66,6 +77,14 @@ class ListenerService : NotificationListenerService() {
                 }
             }
             is Decision.Captured -> capture(decision)
+        }
+    }
+
+    private fun reportAtMostEvery10Minutes(prefs: Prefs, reason: String, groupTitle: String) {
+        val now = System.currentTimeMillis()
+        if (now - prefs.lastGapAt(reason) > 10 * 60_000L) {
+            prefs.setLastGapAt(reason, now)
+            report(this, reason, groupTitle, null)
         }
     }
 

@@ -76,7 +76,9 @@ export type ItemOutcome = {
   index: number | null;
   status: "APPLIED" | "DUPLICATE" | "REVIEW";
   event_type?: string | null;
-  occurred_at?: string | null;
+  occurred_at?: string | null; // the recorded (rounded) time, migration 0013
+  reported_at?: string | null; // the time as written in the message, before rounding
+  replaced_auto_at?: string | null; // the AUTO HCI & IDS / COMM time this report replaced
   activity_id?: string | null;
   event_id?: string | null;
   review_task_id?: string | null;
@@ -138,6 +140,11 @@ export const REASON_LABELS: Record<string, string> = {
   WAKTU_SESUDAH_PESAN: "Waktu kejadian lebih lambat dari waktu pesan dikirim",
   BUKAN_DI_JETTY: "Tiba di tempat lain, bukan di Jetty",
   JETTY_TIDAK_DISEBUT: "Jetty tidak disebut; aktivitas tidak dibuat otomatis",
+  // Reasons from the chronology check (migration 0013, rule BR-T-11).
+  HCI_IDS_SEBELUM_AS: "HCI & IDS sebelum A/S: A/S belum tercatat atau lebih lambat",
+  HCI_IDS_SESUDAH_COMM: "HCI & IDS tidak sebelum Commenced Loading (COMM)",
+  AS_KOREKSI_KONFLIK: "Koreksi A/S bertentangan dengan HCI & IDS / COMM manual atau dari pesan",
+  AUTO_TIDAK_SESUAI_AS: "Waktu HCI & IDS / COMM otomatis tidak mengikuti A/S",
   NAMA_TONGKANG_MIRIP: "Nama tongkang mirip dengan tongkang yang sedang aktif",
   ARV_DARI_HP_PERLU_REVIEW: "Kedatangan dari HP penerima selalu diperiksa dulu",
   MODE_BAYANGAN_WAJIB: "HP penerima belum diizinkan mencatat otomatis: semua pesan diperiksa dulu",

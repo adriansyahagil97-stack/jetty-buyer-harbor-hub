@@ -64,6 +64,9 @@ object Sync {
             "dropped_not_group" to prefs.count("dropped_not_group"),
             "dropped_not_allowed" to prefs.count("dropped_not_allowed"),
             "dropped_summary" to prefs.count("dropped_summary"),
+            "dropped_other_profile" to prefs.count("dropped_other_profile"),
+            "dropped_no_group_id" to prefs.count("dropped_no_group_id"),
+            "dropped_renamed" to prefs.count("dropped_renamed"),
             "captured" to prefs.count("captured"),
             "sent_total" to prefs.count("sent_total"),
             "send_failures" to prefs.count("send_failures"),
@@ -169,7 +172,7 @@ object Sync {
                         done.add(result.optString("id"))
                         when (result.optString("status")) {
                             "PROCESSED", "NEEDS_REVIEW", "DUPLICATE" -> prefs.increment("sent_total")
-                            "REJECTED_GROUP" -> staleGroups = true
+                            "REJECTED_GROUP", "REJECTED_GROUP_RENAMED" -> staleGroups = true
                         }
                     }
                     // Every item the server answered for is final (stored, duplicate or refused).

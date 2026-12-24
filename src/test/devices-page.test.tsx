@@ -26,7 +26,12 @@ vi.mock("@/lib/device/device-api", async (importOriginal) => {
 });
 
 import { DevicesPage } from "@/components/device/devices-page";
-import { isSilent, isTestGroupTitle } from "@/lib/device/device-api";
+import {
+  GAP_REASON_LABELS,
+  isSilent,
+  isTestGroupTitle,
+  rejectedText,
+} from "@/lib/device/device-api";
 
 const base: DeviceRow = {
   id: "d1",
@@ -145,6 +150,25 @@ describe("Perangkat Penerima page", () => {
 });
 
 describe("device helpers", () => {
+  it("names the 0011 rejections only when they happened, with counters only", () => {
+    expect(rejectedText({ not_group: 2, not_allowed_group: 1, invalid: 0 })).toBe(
+      "Ditolak server (tidak disimpan): 2 bukan grup, 1 grup tidak diizinkan, 0 tidak valid",
+    );
+    expect(
+      rejectedText({
+        not_group: 0,
+        not_allowed_group: 0,
+        invalid: 0,
+        group_id_missing: 3,
+        renamed: 1,
+      }),
+    ).toBe(
+      "Ditolak server (tidak disimpan): 0 bukan grup, 0 grup tidak diizinkan, 0 tidak valid, 3 tanpa ID grup, 1 grup berganti nama",
+    );
+    expect(GAP_REASON_LABELS["GROUP_ID_MISSING"]).toContain("tanpa ID grup");
+    expect(GAP_REASON_LABELS["GROUP_RENAMED"]).toContain("berganti nama");
+  });
+
   it("recognises test group names", () => {
     expect(isTestGroupTitle("[UJI] JETTYFLOW")).toBe(true);
     expect(isTestGroupTitle("  [uji] grup")).toBe(true);

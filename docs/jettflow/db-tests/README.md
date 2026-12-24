@@ -128,17 +128,22 @@ bun docs/jettflow/db-tests/guard_corpus.ts jf_test   # PGHOST / PGPORT / PGUSER 
 
 Each suite needs its own fresh database. Expected last lines with 0000–0008:
 
-| Suite                         | Expected                         |
-| ----------------------------- | -------------------------------- |
-| `dbtest.sql`                  | `80\|0\|80`                      |
-| `dbtest_intake.sql`           | `59\|0\|59`                      |
-| `dbtest_review.sql`           | `23\|0\|23`                      |
-| `dbtest_device.sql`           | `55\|0\|55` (49 without 0008)    |
-| `dbtest_guard.sql`            | `37\|0\|37`                      |
-| `dbtest_guard_deep.sql`       | `49\|0\|49`                      |
-| `guard_corpus.ts`             | `LULUS\|151\|0`                  |
-| `parser_pipeline.ts`          | `71\|0\|71`                      |
-| `stage2_e2e.ts` (local stack) | `128\|0\|128` (126 without 0008) |
+| Suite                                                | Expected                                             |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| `dbtest.sql`                                         | `80\|0\|80`                                          |
+| `dbtest_intake.sql`                                  | `59\|0\|59`                                          |
+| `dbtest_review.sql`                                  | `23\|0\|23`                                          |
+| `dbtest_device.sql`                                  | `55\|0\|55` (49 without 0008)                        |
+| `dbtest_guard.sql`                                   | `37\|0\|37`                                          |
+| `dbtest_guard_deep.sql`                              | `49\|0\|49`                                          |
+| `dbtest_guard_plan_words.sql` (0012)                 | `30\|0\|30` (13\|17\|30 on a database without 0012)  |
+| `dbtest_hci_ids.sql` (rule P4-4 / BR-T-11)           | `23\|0\|23` (21\|2\|23 without 0013: 5d, 5e)         |
+| `dbtest_hci_chronology.sql` (0013, P4-4a, BR-T-13)   | `108\|0\|108` (29\|57\|86 without 0013, stops)       |
+| `dbtest_hci_concurrency.sh` (0013, two sessions)     | `9\|0\|9` (after `dbtest_hci_chronology.sql`)        |
+| `guard_corpus.ts`                                    | `LULUS\|151\|0`                                      |
+| `parser_pipeline.ts`                                 | `71\|0\|71`                                          |
+| `stage2_e2e.ts` (local stack)                        | `140\|0\|140` (0000–0010, 0012, 0013); 141 with 0011 |
+| `phase4_corpus_e2e.ts` (local stack, fresh database) | `79\|0\|79` (0000–0010 and 0000–0011)                |
 
 - `guard_corpus.ts` replays the whole reader corpus (`src/test/fixtures/reader-cases.ts`). Every reading
   the reader is sure about must pass. 20 forged F-1 attacks and every forged "sure" version of an unsure
@@ -229,3 +234,59 @@ psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_message_privacy.sql | 
   on PostgreSQL 16 and 17.12 (local 17.12 binaries from the `@embedded-postgres/linux-x64` npm package).
 - The app reads `processing_outcome` (Pesan Masuk). Deploy the app change and 0010 together: the old
   app asks for `processing_result` and gets "permission denied" once 0010 is applied.
+
+## Migration 0013: time rule, HCI & IDS chronology, AUTO replaced by the reported time (P4-4, P4-4a)
+
+`0013_hci_ids_chronology.sql` (needs 0008 and 0010; works with or without 0011 and 0012). Owner decisions
+23-12-2026 and 24-12-2026; business rules BR-T-11, BR-T-12, BR-T-13.
+
+- **Time rule.** Every event time from ARV to CSOF is stored on a 5-minute step (WITA; UTC+8 has the same
+  steps). A/S is rounded **up** (21:54 → 21:55, 21:56 → 22:00); every other event to the **nearest** step
+  (21:52 → 21:50, 21:53 → 21:55). Seconds are dropped first. Function `_jf_round_time(type, time)`, used by
+  `create_activity`, `correct_activity`, `add_activity_event`, `update_activity_event`, message intake and
+  Review, plus a trigger (`activity_events_round_time`) for any other writer. The time as typed or as
+  written in the message is kept in the new column `activity_events.source_occurred_at`; the message itself
+  is never changed. Older rows keep their time until it is edited.
+- **Chronology.** HCI & IDS is recorded only when A/S is already recorded, later than A/S, and before COMM.
+  Errors: `HCI_IDS_SEBELUM_AS`, `HCI_IDS_SESUDAH_COMM`; an AUTO HCI & IDS / COMM must equal A/S + 5 / + 10
+  (`AUTO_TIDAK_SESUAI_AS`). Checked inside the functions and again at commit by a deferred constraint
+  trigger (`activity_events_hci_chronology`).
+- **AUTO replaced by the report.** A message or an approved Review that reports HCI & IDS or COMM while the
+  AUTO one exists updates the **same row** (no second row): time = rounded report, source AI, message
+  linked, audit row `AUTO hh:mm -> AI hh:mm`. A report equal to the AUTO time changes no time and is noted
+  as a duplicate (the message is linked to the row). A second, different report after that goes to Review.
+- **A/S correction.** The new A/S is rounded up, AUTO HCI & IDS / COMM follow (+ 5 / + 10), manual and
+  reported ones are not moved. The correction is allowed while the final order A/S → HCI & IDS → COMM is
+  valid; otherwise it is refused as a whole (`AS_KOREKSI_KONFLIK`, detail lists the events and their
+  source) and nothing changes. A message that reports a different A/S still goes to Review.
+- Message intake records ARV and A/S readings first; a refusal goes to Review with its own reason. The
+  answer of every item carries `occurred_at` (stored), `reported_at` (as written) and, when an AUTO time
+  was replaced, `replaced_auto_at`; 0013 adds the last two to the 0010 list shown to non-reviewers.
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0013_hci_ids_chronology.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0013_hci_ids_chronology.sql   # re-run
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_hci_chronology.sql | grep -E '\|f\||^[0-9]+\|[0-9]+\|[0-9]+$'
+bash docs/jettflow/db-tests/dbtest_hci_concurrency.sh jf_test   # PGHOST / PGPORT / PGUSER as needed
+```
+
+- `dbtest_hci_chronology.sql` groups: R (rounding, day/month/year change, server time zones), AU (AUTO and
+  the reported time), K (A/S correction), A (guard), D (intake and Review), E (audit, permissions, direct
+  writes, midnight, global checks). It prints three `ERROR` lines on purpose (E34, E34b, E34c): direct
+  writes by the table owner that the trigger refuses at commit. The checks after them confirm nothing was
+  stored.
+- `dbtest_hci_concurrency.sh`: two adds at once (one recorded, the other waits and gets `EVENT_EXISTS`), an
+  A/S correction during an add, and two messages reporting a different COMM at once (one replaces the AUTO
+  row, the other goes to Review; one COMM row).
+- `dbtest.sql`: two checks changed with 0013. Before, correcting A/S to 17:20 with a hand-edited COMM 17:15
+  was accepted and left COMM before A/S. Now the correction is refused and nothing changes.
+- `dbtest_hci_ids.sql`: 5a/5b changed and 5d/5e added, because rounding makes "08:37 HCI" equal to the
+  AUTO 08:35 (a duplicate, not a conflict). The comment in the file explains it.
+- Rollback: `0013_hci_ids_chronology_down.sql` puts back the exact function bodies from before 0013 and
+  removes both triggers, the new functions and the column `source_occurred_at`. Times already rounded stay
+  rounded; the reported times are lost. Checked with a snapshot of functions, policies, RLS, grants,
+  triggers, columns and a fingerprint of every table: before = after up ×2 then down ×2, and up again
+  gives the same catalog as the first up.
+- Re-running 0004, 0005, 0008 or 0010 after 0013 puts their old function bodies back. Run 0013 again after
+  them. Checked: after re-running 0010 only the `reported_at` shown to non-reviewers is missing (fail-closed,
+  `dbtest_message_privacy.sql` 44|1); after 0013 again it is 45|0.

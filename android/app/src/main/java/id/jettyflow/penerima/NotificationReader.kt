@@ -3,6 +3,7 @@ package id.jettyflow.penerima
 import android.app.Notification
 import android.app.Person
 import android.os.Bundle
+import android.os.Process
 import android.service.notification.StatusBarNotification
 
 /**
@@ -24,6 +25,7 @@ object NotificationReader {
             conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
             shortcutId = notification.shortcutId,
             number = notification.number,
+            fromOtherProfile = sbn.user != Process.myUserHandle(),
         ) { readMessages(extras) }
     }
 

@@ -114,7 +114,8 @@ class MainActivity : Activity() {
             lines += "Pesan grup uji ditangkap: ${prefs.count("captured")}"
             lines += "Terkirim: ${prefs.count("sent_total")}"
             lines += "Dibuang di HP — chat pribadi: ${prefs.count("dropped_not_group")}, grup lain: ${prefs.count("dropped_not_allowed")}, " +
-                "aplikasi lain: ${prefs.count("dropped_other_app")}"
+                "aplikasi lain: ${prefs.count("dropped_other_app")}, salinan WA Business lain: ${prefs.count("dropped_other_profile")}, " +
+                "tanpa ID grup: ${prefs.count("dropped_no_group_id")}, grup berganti nama: ${prefs.count("dropped_renamed")}"
             lines += "Laporan kemungkinan pesan terlewat: ${prefs.count("gaps_reported")}"
             lines += "Terakhir terkirim: ${time(prefs.lastSentAt)}"
             lines += "Terakhir lapor status: ${time(prefs.lastHeartbeatAt)}"

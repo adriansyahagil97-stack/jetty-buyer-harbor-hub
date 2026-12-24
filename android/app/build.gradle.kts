@@ -20,8 +20,8 @@ android {
         // 28 (Android 9): the first version whose notifications say whether a chat is a group.
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-uji"
+        versionCode = 2
+        versionName = "0.2.0-uji"
         // Stage 0 talks only to the Preview. Not editable in the app, so it cannot be pointed elsewhere.
         buildConfigField("String", "BASE_URL", "\"https://jettyflow-preview.adriansyahagil97.workers.dev\"")
     }

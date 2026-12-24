@@ -1,4 +1,4 @@
-import { addMinutes, formatWitaDateTime, parseWitaInput } from "@/lib/wita";
+import { addMinutes, formatWitaDateTime, formatWitaTime, parseWitaInput } from "@/lib/wita";
 
 // ---------- event types ----------
 export type EventType =
@@ -58,6 +58,8 @@ export type ActivityEvent = {
   reason: string | null;
   gunung: number | null;
   source_text: string | null;
+  // Time as reported or typed, before the 5-minute rounding (migration 0013); null for AUTO and older rows.
+  source_occurred_at?: string | null;
 };
 
 export type ActivityStatus = "ACTIVE" | "COMPLETED" | "CANCELLED";
@@ -265,6 +267,120 @@ export function eventWarnings(
   return warnings;
 }
 
+// ---------- time rule (migration 0013, owner decision 24-12-2026) ----------
+// Berau time (WITA). A/S is rounded UP to a multiple of 5 minutes (21:54 -> 21:55, 21:56 -> 22:00); every other
+// event to the NEAREST multiple of 5 minutes (21:52 -> 21:50, 21:53 -> 21:55). Seconds are dropped first.
+// WITA is UTC+8, so the 5-minute steps are the same in UTC. The database applies the same rule
+// (_jf_round_time) and keeps the typed or reported time; this copy only shows the user what will be recorded.
+export const TIME_STEP_MINUTES = 5;
+export function roundEventTime(type: EventType | string, iso: string): string {
+  const minutes = Math.floor(Date.parse(iso) / 60_000);
+  const step =
+    normalizeEventType(type as EventType) === "AS"
+      ? Math.ceil(minutes / TIME_STEP_MINUTES) * TIME_STEP_MINUTES
+      : Math.floor((minutes + 2) / TIME_STEP_MINUTES) * TIME_STEP_MINUTES;
+  return new Date(step * 60_000).toISOString();
+}
+
+// "Dicatat sebagai 21:55 ..." when the typed time is not on a 5-minute step; null otherwise.
+export function roundingNote(type: EventType, iso: string): string | null {
+  const rounded = roundEventTime(type, iso);
+  if (Date.parse(rounded) === Math.floor(Date.parse(iso) / 60_000) * 60_000) return null;
+  return type === "AS"
+    ? `Dicatat sebagai ${formatWitaDateTime(rounded)}: A/S selalu dibulatkan naik ke kelipatan 5 menit.`
+    : `Dicatat sebagai ${formatWitaDateTime(rounded)}: dibulatkan ke kelipatan 5 menit terdekat.`;
+}
+
+// Saves the database refuses (migration 0013, rules BR-T-11 and BR-T-12). The same simulation as the database:
+// the time is rounded, a corrected A/S recalculates HCI & IDS / COMM that are still AUTO, and the resulting
+// order A/S -> HCI & IDS -> COMM must be valid. Shown before saving; the database still checks every save.
+const SOURCE_WORDS: Record<EventSource, string> = {
+  AI: "dari pesan",
+  MANUAL: "manual",
+  AUTO: "otomatis",
+};
+type Slot = { at: number; source: EventSource };
+export function eventBlockers(
+  events: readonly ActivityEvent[],
+  candidate: { type: EventType; occurredAt: string; ignoreId?: string },
+): string[] {
+  const current = candidate.ignoreId
+    ? events.find((event) => event.id === candidate.ignoreId)
+    : undefined;
+  const unchanged = current && Date.parse(current.occurred_at) === Date.parse(candidate.occurredAt);
+  const at = unchanged
+    ? Date.parse(candidate.occurredAt)
+    : Date.parse(roundEventTime(candidate.type, candidate.occurredAt));
+  const slot = (type: EventType): Slot | undefined => {
+    const found = findEvent(events, type);
+    return found ? { at: Date.parse(found.occurred_at), source: found.source } : undefined;
+  };
+  let alongside = slot("AS");
+  let hciIds = slot("HCI_IDS");
+  let comm = slot("COMM");
+  const moved = current ? at !== Date.parse(current.occurred_at) : true;
+  const self: Slot = {
+    at,
+    source: current ? (current.source === "AUTO" && moved ? "MANUAL" : current.source) : "MANUAL",
+  };
+  if (candidate.type === "AS") {
+    alongside = self;
+    if (!current && !hciIds) hciIds = { at: at + HCI_IDS_OFFSET_MINUTES * 60_000, source: "AUTO" };
+    if (!current && !comm) comm = { at: at + COMM_OFFSET_MINUTES * 60_000, source: "AUTO" };
+    if (current && moved) {
+      if (hciIds?.source === "AUTO")
+        hciIds = { at: at + HCI_IDS_OFFSET_MINUTES * 60_000, source: "AUTO" };
+      if (comm?.source === "AUTO") comm = { at: at + COMM_OFFSET_MINUTES * 60_000, source: "AUTO" };
+    }
+  }
+  if (candidate.type === "HCI_IDS") hciIds = self;
+  if (candidate.type === "COMM") comm = self;
+  if (!hciIds) return [];
+
+  const word = (s: Slot, label: string) =>
+    `${label} ${formatWitaTime(new Date(s.at).toISOString())} (${SOURCE_WORDS[s.source]})`;
+  const problems: string[] = [];
+  if (!alongside) problems.push("HCI & IDS hanya dapat dicatat sesudah A/S. Catat A/S lebih dulu.");
+  else if (hciIds.at <= alongside.at)
+    problems.push(
+      `${word(hciIds, "HCI & IDS")} harus sesudah A/S (${formatWitaTime(new Date(alongside.at).toISOString())}). Urutannya A/S → HCI & IDS → COMM.`,
+    );
+  if (comm && comm.at <= hciIds.at)
+    problems.push(`${word(hciIds, "HCI & IDS")} harus sebelum ${word(comm, "Commenced Loading")}.`);
+  if (problems.length === 0) return [];
+  if (candidate.type === "AS" && current)
+    return [
+      `Koreksi A/S tidak dapat disimpan: urutannya menjadi salah. ${problems.join(" ")} Periksa jam A/S, atau ubah kejadian manual/dari pesan itu lebih dulu.`,
+    ];
+  if (candidate.type === "AS")
+    return [`A/S ini membuat urutan salah: ${problems.join(" ")} Periksa waktu COMM lebih dulu.`];
+  return problems;
+}
+
+// When A/S is corrected: the HCI & IDS / COMM that are still AUTO and their new times (rounded A/S + 5 / + 10).
+// Manual or message-reported ones are not moved and are not listed.
+export function asCorrectionPreview(
+  events: readonly ActivityEvent[],
+  alongsideId: string,
+  newAlongsideAt: string,
+): { type: EventType; at: string }[] {
+  const current = events.find((event) => event.id === alongsideId);
+  if (!current || current.event_type !== "AS") return [];
+  if (Date.parse(current.occurred_at) === Date.parse(newAlongsideAt)) return [];
+  const rounded = roundEventTime("AS", newAlongsideAt);
+  if (Date.parse(current.occurred_at) === Date.parse(rounded)) return [];
+  const next = autoTimes(rounded);
+  return events
+    .filter(
+      (event) =>
+        event.source === "AUTO" && (event.event_type === "HCI_IDS" || event.event_type === "COMM"),
+    )
+    .map((event) => ({
+      type: event.event_type,
+      at: event.event_type === "HCI_IDS" ? next.hciIds : next.comm,
+    }));
+}
+
 // ---------- creation form ----------
 export type ActivityFormInput = {
   buyerId: string;
@@ -323,6 +439,23 @@ const ERROR_MESSAGES: [string, string][] = [
   ["ACTIVITY_NOT_FOUND", "Aktivitas tidak ditemukan."],
   ["EVENT_NOT_FOUND", "Event tidak ditemukan."],
   ["EVENT_EXISTS", "Event ini sudah tercatat. Ubah event yang ada."],
+  // Migration 0013 (rules BR-T-11 and BR-T-12).
+  [
+    "HCI_IDS_SEBELUM_AS",
+    "Ditolak: HCI & IDS hanya dapat dicatat sesudah A/S. Urutannya A/S → HCI & IDS → COMM. Tidak ada data yang berubah.",
+  ],
+  [
+    "HCI_IDS_SESUDAH_COMM",
+    "Ditolak: HCI & IDS harus sebelum Commenced Loading (COMM). Tidak ada data yang berubah.",
+  ],
+  [
+    "AS_KOREKSI_KONFLIK",
+    "Koreksi A/S ditolak: urutan A/S → HCI & IDS → COMM menjadi salah. HCI & IDS atau COMM yang dicatat manual atau dari pesan tidak digeser. Periksa jam A/S, atau ubah kejadian itu lebih dulu. Tidak ada data yang berubah.",
+  ],
+  [
+    "AUTO_TIDAK_SESUAI_AS",
+    "Ditolak: waktu HCI & IDS / COMM otomatis harus mengikuti A/S. Tidak ada data yang berubah.",
+  ],
   ["EVENT_PROTECTED", "Event ARV dan A/S tidak dapat dihapus."],
   ["EVENT_TYPE_INVALID", "Jenis event tidak dikenal."],
   ["USE_CORRECTION", "Waktu ARV diubah lewat Koreksi BG / ARV."],

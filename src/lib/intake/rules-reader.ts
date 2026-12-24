@@ -55,8 +55,10 @@ const EMPTY_TEMPLATE = /^(?:arv|a\s*\/\s*s|comm|comp|final\s*draft|csof|cast\s*o
 
 // ---------- words that mean "not (yet) an actual event" ----------
 // Plans, estimates, cancellations and corrections: the whole line is not an actual event.
+// Schedules too ("jadwal", "dijadwalkan", "schedule", "expected"), with the Indonesian "-nya" ending
+// ("rencananya", "jadwalnya", "perkiraannya"): a schedule is never an actual event (BR-O-05).
 const PLAN_WORDS =
-  /\b(?:eta|etb|etc|etd|estimasi|estimated|estimate|est|perkiraan|diperkirakan|kira-kira|rencana|direncanakan|plan|planning|planned|next|akan|will|nanti|target|kemungkinan|mungkin|prediksi|batal|dibatalkan|cancel|cancelled|canceled|koreksi|ralat|revisi|bukan)\b|\b(?:tidak|tdk|gak|ga|nggak|enggak)\s+jadi\b|\be\.\s*t\.\s*[abcd](?![a-z])/i;
+  /\b(?:(?:eta|etb|etc|etd|estimasi|estimated|estimate|est|perkiraan|diperkirakan|kira-kira|rencana|direncanakan|plan|planning|planned|next|akan|will|nanti|target|kemungkinan|mungkin|prediksi|batal|dibatalkan|cancel|cancelled|canceled|koreksi|ralat|revisi|bukan|jadwal|dijadwalkan|terjadwal|schedule|scheduled|expected|expecting|proyeksi|projected)(?:nya)?)\b|\b(?:tidak|tdk|gak|ga|nggak|enggak)\s+jadi\b|\be\.\s*t\.\s*[abcd](?![a-z])/i;
 // Not happened yet / still waiting. For a Stop Loading these words may be the reason itself
 // ("Stop loading menunggu assist tug"), so there they only count before the event word.
 const WAITING_WORDS =
@@ -282,8 +284,9 @@ function secondLabel(clean: string, label: "BG" | "TB"): string | null {
 
 function jettyIn(clean: string): string | null {
   const values = new Set<string>();
+  // The number after "jetty" is never the hour of a time right behind it ("tiba di jetty 08:00").
   for (const m of clean.matchAll(
-    /\b(?:jetty|jety|jeti|dermaga)\s*[:\-.]?\s*(\d{1,2}|ii|i)\b|\bj([12])\b/gi,
+    /\b(?:jetty|jety|jeti|dermaga)\s*[:\-.]?\s*(\d{1,2}|ii|i)\b(?![:.]\d)|\bj([12])\b(?![:.]\d)/gi,
   )) {
     const raw = (m[1] ?? m[2] ?? "").toLowerCase();
     values.add(raw === "ii" ? "2" : raw === "i" ? "1" : String(Number(raw)));

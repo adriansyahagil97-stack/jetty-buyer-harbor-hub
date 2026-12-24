@@ -34,6 +34,19 @@ export function resultSummary(
   return parts.length ? parts.join(" · ") : "Tidak ada kejadian";
 }
 
+/** Label for a processed message in which no operational event was found (chat, "ok siap", a photo
+ * caption). It stays stored as evidence, but it is not an event and it does not go to review. */
+export const NON_OPERATIONAL_LABEL = "Bukan laporan operasional";
+
+export function isNonOperational(
+  status: string,
+  result: Pick<IntakeResult, "applied" | "duplicates" | "reviews"> | null | undefined,
+): boolean {
+  return (
+    status === "PROCESSED" && !!result && !result.applied && !result.duplicates && !result.reviews
+  );
+}
+
 export function firstLine(text: string, max = 80): string {
   const line =
     text

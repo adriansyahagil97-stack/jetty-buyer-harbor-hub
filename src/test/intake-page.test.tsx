@@ -237,4 +237,55 @@ describe("Pesan Masuk page, review details by role", () => {
     renderPage();
     expect(await screen.findByText(/1 perlu review · UJI GRUP/)).toBeTruthy();
   });
+
+  it("marks a phone message without any event as not operational (kept as evidence, no event, no review)", async () => {
+    recentMessages = [
+      {
+        id: "m10",
+        channel: "ANDROID",
+        source_type: "WHATSAPP_GROUP",
+        raw_text: "[UJI] ok siap, terima kasih",
+        received_at: "2026-12-19T02:25:00Z",
+        sent_at: "2026-12-19T02:24:00Z",
+        chat_label: "[UJI] JETTYFLOW",
+        is_test: true,
+        reader: "rules-v1",
+        processing_status: "PROCESSED",
+        processing_error: null,
+        processing_outcome: {
+          status: "PROCESSED",
+          items: [],
+          applied: 0,
+          duplicates: 0,
+          reviews: 0,
+        },
+      },
+      {
+        id: "m11",
+        channel: "ANDROID",
+        source_type: "WHATSAPP_GROUP",
+        raw_text: "[UJI] JETTY 1 08:00 Arrival",
+        received_at: "2026-12-19T02:26:00Z",
+        sent_at: "2026-12-19T02:25:00Z",
+        chat_label: "[UJI] JETTYFLOW",
+        is_test: true,
+        reader: "rules-v1",
+        processing_status: "PROCESSED",
+        processing_error: null,
+        processing_outcome: {
+          status: "PROCESSED",
+          items: [],
+          applied: 1,
+          duplicates: 0,
+          reviews: 0,
+        },
+      },
+    ];
+    renderPage();
+    expect(await screen.findByText("Bukan laporan operasional")).toBeTruthy();
+    expect(screen.getAllByText("Bukan laporan operasional")).toHaveLength(1);
+    expect(screen.getByText(/Tidak ada kejadian · \[UJI\] JETTYFLOW/)).toBeTruthy();
+    expect(screen.getByText("Selesai diproses")).toBeTruthy();
+    expect(screen.getAllByText("HP Penerima")).toHaveLength(2);
+  });
 });

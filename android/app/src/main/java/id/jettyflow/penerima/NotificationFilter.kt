@@ -19,12 +19,14 @@ class RawNotification(
     val conversationTitle: String?,
     val shortcutId: String?,
     val number: Int,
+    /** Posted by a second copy of the app in another Android user or profile ("Dual Messenger", work profile). */
+    val fromOtherProfile: Boolean = false,
     private val messagesProvider: () -> List<RawMessage>,
 ) {
     fun messages(): List<RawMessage> = messagesProvider()
 }
 
-enum class IgnoreReason { OTHER_APP, SUMMARY, NOT_GROUP, NOT_ALLOWED, NO_MESSAGES }
+enum class IgnoreReason { OTHER_APP, OTHER_PROFILE, SUMMARY, NOT_GROUP, GROUP_ID_MISSING, GROUP_RENAMED, NOT_ALLOWED, NO_MESSAGES }
 
 data class CapturedMessage(
     val groupTitle: String,
@@ -50,11 +52,15 @@ sealed class Decision {
 /**
  * The privacy gate. Order matters: each check uses only what the previous checks allow, and the
  * message text is read last, only for an allowed group.
- *   1. not WhatsApp Business            → ignored (nothing else read)
- *   2. a bundle summary ("5 pesan")     → ignored
- *   3. not marked as a group chat       → ignored: every private chat stops here
- *   4. group not on the allow-list      → ignored
- *   5. only now: the message lines are read
+ *   1. not WhatsApp Business            → ignored (nothing else read); regular WhatsApp ("com.whatsapp") too
+ *   2. a copy of WhatsApp Business in another Android user or profile → ignored
+ *   3. a bundle summary ("5 pesan")     → ignored
+ *   4. not marked as a group chat, or the chat id is a WhatsApp id that is not a group id (a person, a
+ *      broadcast list, Status, a channel) → ignored: every private chat stops here
+ *   5. no WhatsApp group id ("<digits>@g.us") → ignored: a group is never recognised by its name alone
+ *   6. the id belongs to an allowed group registered under another name (renamed) → ignored
+ *   7. group not on the allow-list, or its pinned id differs → ignored
+ *   8. only now: the message lines are read
  */
 object NotificationFilter {
     const val WA_BUSINESS = "com.whatsapp.w4b"
@@ -72,15 +78,30 @@ object NotificationFilter {
 
     fun groupKeyOf(shortcutId: String?): String? = shortcutId?.trim()?.takeIf { GROUP_KEY.matches(it) }
 
+    /**
+     * True when the chat id is a WhatsApp id ("…@s.whatsapp.net", "…@lid", "…@broadcast", "…@newsletter")
+     * but not a group id. Such a chat is never a group, whatever the group flag says. An id without "@"
+     * says nothing either way, and then the group flag alone decides.
+     */
+    fun isNonGroupChatId(shortcutId: String?): Boolean {
+        val id = shortcutId?.trim() ?: return false
+        return id.contains('@') && groupKeyOf(id) == null
+    }
+
+    /**
+     * The allowed group for this title and group id. The id is required: without one nothing matches. A
+     * pinned id must be equal, so a different group renamed to an allowed title is refused. An allowed group
+     * not yet pinned matches by title; the server then pins the first id it sees.
+     */
     fun match(groups: List<AllowedGroup>, title: String, key: String?): AllowedGroup? {
         val norm = normTitle(title)
-        if (norm.isEmpty()) return null
-        // A pinned group id must match when the notification carries one: a different group renamed to an
-        // allowed title is refused.
-        return groups.firstOrNull { group ->
-            normTitle(group.title) == norm && (group.groupKey == null || key == null || group.groupKey == key)
-        }
+        if (norm.isEmpty() || key == null) return null
+        return groups.firstOrNull { group -> normTitle(group.title) == norm && (group.groupKey == null || group.groupKey == key) }
     }
+
+    /** The allowed group registered with this title, only to name it in a "messages may be missing" report. */
+    private fun byTitle(groups: List<AllowedGroup>, title: String): AllowedGroup? =
+        normTitle(title).let { norm -> groups.firstOrNull { normTitle(it.title) == norm } }
 
     /** Android caps notification text (about 1 KB or 5 KB depending on the version); WhatsApp may end it with "…". */
     fun isTruncated(text: String): Boolean = text.endsWith("…") || text.length == 1024 || text.length >= 5120
@@ -93,11 +114,17 @@ object NotificationFilter {
 
     fun decide(notification: RawNotification, groups: List<AllowedGroup>): Decision {
         if (notification.packageName != WA_BUSINESS) return Decision.Ignored(IgnoreReason.OTHER_APP)
+        if (notification.fromOtherProfile) return Decision.Ignored(IgnoreReason.OTHER_PROFILE)
         if (notification.isGroupSummary) return Decision.Ignored(IgnoreReason.SUMMARY)
         if (!notification.isGroupConversation) return Decision.Ignored(IgnoreReason.NOT_GROUP)
+        if (isNonGroupChatId(notification.shortcutId)) return Decision.Ignored(IgnoreReason.NOT_GROUP)
         val title = cleanTitle(notification.conversationTitle)
         if (title.isEmpty()) return Decision.Ignored(IgnoreReason.NOT_GROUP)
         val key = groupKeyOf(notification.shortcutId)
+            ?: return Decision.Ignored(IgnoreReason.GROUP_ID_MISSING, byTitle(groups, title))
+        groups.firstOrNull { it.groupKey == key && normTitle(it.title) != normTitle(title) }?.let { renamed ->
+            return Decision.Ignored(IgnoreReason.GROUP_RENAMED, renamed)
+        }
         val group = match(groups, title, key) ?: return Decision.Ignored(IgnoreReason.NOT_ALLOWED)
 
         // Allowed group: the message lines may be read now.

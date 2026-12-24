@@ -131,9 +131,13 @@ select t.ok('AUTO HCI_IDS/COMM followed A/S (+5/+10)', exists(select 1 from publ
 select t.ok('berthing number unchanged after A/S correction', (select berthing_code from public.activities where id=:'act1')='BBA-12-28');
 select t.expect_ok('creator hand-edits COMM to 09:15', format('select public.update_activity_event((select id from public.activity_events where activity_id=%L and event_type=''COMM''),''2026-12-19 09:15+00'')', :'act1'));
 select t.ok('edited COMM becomes MANUAL', (select source from public.activity_events where activity_id=:'act1' and event_type='COMM')='MANUAL');
-select t.expect_ok('A/S moved again to 17:20 WITA', format('select public.update_activity_event((select id from public.activity_events where activity_id=%L and event_type=''AS''),''2026-12-19 09:20+00'')', :'act1'));
-select t.ok('hand-edited COMM stays, AUTO HCI_IDS follows', (select occurred_at from public.activity_events where activity_id=:'act1' and event_type='COMM')='2026-12-19 09:15+00'
-  and (select occurred_at from public.activity_events where activity_id=:'act1' and event_type='HCI_IDS')='2026-12-19 09:25+00');
+-- Owner decision P4-4a (24-12-2026; migration 0013): a hand-edited COMM is never moved; correcting A/S is allowed
+-- only while the resulting order A/S -> HCI & IDS -> COMM stays valid. Before 0013 this correction was accepted
+-- and left A/S 17:20, HCI & IDS 17:25 and COMM 17:15 WITA: COMM before A/S. Now it is refused as a whole.
+select t.expect_err('A/S moved again to 17:20 WITA is refused: hand-edited COMM 17:15 would come before A/S (P4-4a)', format('select public.update_activity_event((select id from public.activity_events where activity_id=%L and event_type=''AS''),''2026-12-19 09:20+00'')', :'act1'), 'AS_KOREKSI_KONFLIK');
+select t.ok('refused correction changed nothing: hand-edited COMM stays, A/S and AUTO HCI_IDS unchanged', (select occurred_at from public.activity_events where activity_id=:'act1' and event_type='COMM')='2026-12-19 09:15+00'
+  and (select occurred_at from public.activity_events where activity_id=:'act1' and event_type='AS')='2026-12-19 09:00+00'
+  and (select occurred_at from public.activity_events where activity_id=:'act1' and event_type='HCI_IDS')='2026-12-19 09:05+00');
 select t.expect_err('ARV cannot be edited via event function', format('select public.update_activity_event((select id from public.activity_events where activity_id=%L and event_type=''ARV''),now())', :'act1'), 'USE_CORRECTION');
 select t.expect_err('A/S cannot be deleted', format('select public.delete_activity_event((select id from public.activity_events where activity_id=%L and event_type=''AS''))', :'act1'), 'EVENT_PROTECTED');
 select t.expect_err('ARV cannot be deleted', format('select public.delete_activity_event((select id from public.activity_events where activity_id=%L and event_type=''ARV''))', :'act1'), 'EVENT_PROTECTED');

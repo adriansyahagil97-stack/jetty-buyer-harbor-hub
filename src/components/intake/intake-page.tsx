@@ -21,7 +21,9 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   eventTypeLabel,
   firstLine,
+  isNonOperational,
   MESSAGE_STATUS_LABELS,
+  NON_OPERATIONAL_LABEL,
   OUTCOME_LABELS,
   resultSummary,
 } from "@/lib/intake/display";
@@ -37,7 +39,13 @@ import {
   type ItemOutcome,
   type SourceType,
 } from "@/lib/intake/types";
-import { formatWitaDateTime, parseWitaInput, toWitaInputValue, WITA_LABEL } from "@/lib/wita";
+import {
+  formatWitaDateTime,
+  formatWitaTime,
+  parseWitaInput,
+  toWitaInputValue,
+  WITA_LABEL,
+} from "@/lib/wita";
 
 const OUTCOME_TONES: Record<ItemOutcome["status"], StatusTone> = {
   APPLIED: "active",
@@ -338,9 +346,14 @@ export function IntakePage({
             {recent.data.map((message) => (
               <li key={message.id} className="rounded-lg border bg-card px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={MESSAGE_TONES[message.processing_status] ?? "inactive"}>
-                    {MESSAGE_STATUS_LABELS[message.processing_status] ?? message.processing_status}
-                  </StatusBadge>
+                  {isNonOperational(message.processing_status, message.processing_outcome) ? (
+                    <StatusBadge tone="inactive">{NON_OPERATIONAL_LABEL}</StatusBadge>
+                  ) : (
+                    <StatusBadge tone={MESSAGE_TONES[message.processing_status] ?? "inactive"}>
+                      {MESSAGE_STATUS_LABELS[message.processing_status] ??
+                        message.processing_status}
+                    </StatusBadge>
+                  )}
                   {message.is_test ? <StatusBadge tone="inactive">UJI</StatusBadge> : null}
                   {message.channel === "ANDROID" ? (
                     <StatusBadge tone="inactive">HP Penerima</StatusBadge>
@@ -384,6 +397,18 @@ function ResultPanel({ result, canReview }: { result: IntakeOutcome; canReview: 
               {item.occurred_at ? (
                 <span className="font-mono text-xs text-muted-foreground">
                   {formatWitaDateTime(item.occurred_at)}
+                </span>
+              ) : null}
+              {item.reported_at &&
+              item.occurred_at &&
+              Date.parse(item.reported_at) !== Date.parse(item.occurred_at) ? (
+                <span className="text-xs text-muted-foreground">
+                  (dilaporkan {formatWitaTime(item.reported_at)}, dibulatkan 5 menit)
+                </span>
+              ) : null}
+              {item.replaced_auto_at ? (
+                <span className="text-xs text-muted-foreground">
+                  menggantikan waktu otomatis {formatWitaTime(item.replaced_auto_at)}
                 </span>
               ) : null}
             </div>

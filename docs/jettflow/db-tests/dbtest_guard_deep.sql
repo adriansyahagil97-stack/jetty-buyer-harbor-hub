@@ -33,7 +33,9 @@ begin
 end $$;
 create or replace function t.msg(p_id text, p_text text) returns jsonb language sql as $$
   select jsonb_build_object('kind', 'message', 'id', p_id, 'app', 'com.whatsapp.w4b', 'group', true, 'group_title', '[UJI] JETTYFLOW',
-    'sender', 'UJI Operator', 'text', p_text, 'posted_at', t.now_ms() - 60000, 'truncated', false)
+    'sender', 'UJI Operator', 'text', p_text, 'posted_at', t.now_ms() - 60000, 'truncated', false,
+    -- Since Phase 3A (migration 0011) a phone message must carry the WhatsApp group id of its chat.
+    'group_key', '120363000000000001@g.us')
 $$;
 create or replace function t.item(p_type text, p_time text, p_evidence text, p_extra jsonb default '{}') returns jsonb
 language sql as $$

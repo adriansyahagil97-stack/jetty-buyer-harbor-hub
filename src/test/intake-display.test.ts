@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   eventTypeLabel,
   firstLine,
+  isNonOperational,
   itemSummary,
   normName,
   resultSummary,
@@ -22,6 +23,17 @@ describe("intake display", () => {
       "2 tercatat · 1 duplikat · 1 perlu review",
     );
     expect(resultSummary({ applied: 0, duplicates: 0, reviews: 0 })).toBe("Tidak ada kejadian");
+  });
+
+  it("calls a processed message without any event not operational, and nothing else", () => {
+    const none = { applied: 0, duplicates: 0, reviews: 0 };
+    expect(isNonOperational("PROCESSED", none)).toBe(true);
+    expect(isNonOperational("PROCESSED", { ...none, applied: 1 })).toBe(false);
+    expect(isNonOperational("PROCESSED", { ...none, duplicates: 1 })).toBe(false);
+    expect(isNonOperational("NEEDS_REVIEW", { ...none, reviews: 1 })).toBe(false);
+    expect(isNonOperational("FAILED", null)).toBe(false);
+    expect(isNonOperational("PROCESSED", null)).toBe(false);
+    expect(isNonOperational("RECEIVED", none)).toBe(false);
   });
 
   it("shows the first meaningful line, skipping a lone [UJI] tag", () => {

@@ -36,8 +36,8 @@ Additive only: nothing is dropped, no existing row is rewritten, `nomination_seq
 
 ### 4.1 Berthing number and automatic times
 - First `add_activity_event(... 'AS' ...)` on an activity without a berthing code allocates the next number inside the same transaction, takes the month and year from the A/S time **in WITA**, and stores `BBA-12-28` style text (month 2 digits, sequence at least 2 digits). Concurrent allocation uses a per-company-month advisory lock plus the counter row.
-- The same call inserts `HCI_IDS` (A/S + 5) and `COMM` (A/S + 10) with source `AUTO`, unless those events already exist. Correcting the A/S time moves AUTO events with it; an event someone has edited by hand becomes `MANUAL` and stays put. A berthing number is not re-allocated when A/S moves.
-- HCI & IDS is stored as **one** event. Rationale: both share one time and print as one line. If the owner wants two stored events instead, that is a small, contained change (flagged in section 7).
+- The same call inserts `HCI_IDS` (A/S + 5) and `COMM` (A/S + 10) with source `AUTO`, unless those events already exist. Correcting the A/S time moves AUTO events with it; an event someone has edited by hand becomes `MANUAL` and stays put. **Since migration 0013 (owner decisions P4-4a, 23/24-12-2026):** every event time is stored on a 5-minute step in WITA (A/S rounded up, other events to the nearest step; the typed or reported time is kept in `source_occurred_at`). AUTO HCI & IDS / COMM are recalculated as rounded A/S + 5 / + 10; manual or message-reported ones are not moved. The correction is allowed while the final order A/S → HCI & IDS → COMM stays valid, otherwise it is refused as a whole (`AS_KOREKSI_KONFLIK`) and nothing changes. A message that reports HCI & IDS or COMM replaces the AUTO one in the same row. HCI & IDS can only be recorded after A/S and before COMM. A berthing number is not re-allocated when A/S moves.
+- HCI & IDS is stored as **one** event. Rationale: both share one time and print as one line. **Confirmed by the owner on 23-12-2026 (decision P4-4, rule BR-T-11):** one combined event with one time, code `HCI_IDS`, shown as "HCI & IDS", order A/S → HCI & IDS → COMM; never two events.
 
 ### 4.2 Stop / Continue Loading
 Repeated pairs are allowed. Stop requires a reason (free text, 200 characters). Continue requires a Gunung number 1–99. JETTYFLOW only records it. Downtime, Ongoing/Resolved and the current Gunung are derived from the stored events.
@@ -75,7 +75,7 @@ On a COMPLETED or CANCELLED activity only Administrator and Coordinator may chan
 
 1. **The actual report example.** The project only contains the approved template, not the real example report. The report tests use made-up data and check the layout against the template. Please send one real report to turn into an exact-match test.
 2. **SHIFT, DATE and Master Jetty name.** The shift hours (1 SIANG / 2 MALAM), which date DATE prints, and where the Master Jetty name comes from are not defined anywhere. Today they are typed on the report page (DATE defaults to the CSOF day) and are not stored.
-3. **HCI & IDS as one stored event** versus two stored events printed on one line.
+3. ~~**HCI & IDS as one stored event** versus two stored events printed on one line.~~ **Decided 23-12-2026 (P4-4): one stored event `HCI_IDS` with one time.** Where it is printed in the DAR (header line or REMARK only) is still open (OQ-10).
 4. **Month padding** for January–September (`BBA-01-05` assumed) and BC's database name (the code `BC` is assumed to exist in `buyers`).
 5. **Gunung required on every Continue Loading**, range 1–99. If a resume sometimes has no Gunung yet, the rule needs relaxing.
 6. **Smaller assumptions to confirm:** one of each single event per activity; delete allowed for non-ARV/A/S events; COMPLETED ↔ CANCELLED needs a reopen first; ARV correction does not rewrite `reference_code` or the nomination number; manual override of a berthing number is not provided.

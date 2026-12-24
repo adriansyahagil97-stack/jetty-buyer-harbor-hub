@@ -97,6 +97,9 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("listener_was_disconnected", false)
         set(value) = prefs.edit().putBoolean("listener_was_disconnected", value).apply()
 
+    fun lastGapAt(reason: String): Long = prefs.getLong("last_gap_at_$reason", 0L)
+    fun setLastGapAt(reason: String, time: Long) = prefs.edit().putLong("last_gap_at_$reason", time).apply()
+
     var lastFormatGapAt: Long
         get() = prefs.getLong("last_format_gap_at", 0L)
         set(value) = prefs.edit().putLong("last_format_gap_at", value).apply()

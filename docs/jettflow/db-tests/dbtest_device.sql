@@ -37,7 +37,12 @@ begin
 end $$;
 create or replace function t.msg(p_id text, p_title text, p_text text, p_extra jsonb default '{}') returns jsonb language sql as $$
   select jsonb_build_object('kind', 'message', 'id', p_id, 'app', 'com.whatsapp.w4b', 'group', true, 'group_title', p_title,
-    'sender', 'UJI Operator', 'text', p_text, 'posted_at', t.now_ms() - 60000, 'truncated', false) || p_extra
+    'sender', 'UJI Operator', 'text', p_text, 'posted_at', t.now_ms() - 60000, 'truncated', false,
+    -- Since Phase 3A the phone sends only messages that carry a WhatsApp group id; one stable id per title
+    -- ("[UJI] JETTYFLOW" gets the id the pinning tests below use). An item can still override it.
+    'group_key', case when lower(regexp_replace(trim(p_title), '\s+', ' ', 'g')) = '[uji] jettyflow' then '120363000000000001@g.us'
+      else '120363' || lpad((abs(hashtext(lower(regexp_replace(trim(p_title), '\s+', ' ', 'g')))) % 1000000000000)::text, 12, '0') || '@g.us' end)
+    || p_extra
 $$;
 create or replace function t.item(p_type text, p_time text, p_evidence text, p_extra jsonb default '{}') returns jsonb
 language sql as $$

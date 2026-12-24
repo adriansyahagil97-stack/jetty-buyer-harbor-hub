@@ -31,6 +31,7 @@ import {
   isSilent,
   isTestGroupTitle,
   newPairingCode,
+  rejectedText,
   removeDeviceGroup,
   revokeDevice,
   setDeviceMode,
@@ -217,9 +218,7 @@ function eventText(event: DeviceEvent): string {
       return `Kemungkinan ada pesan terlewat: ${reason}${group}${count}`;
     }
     case "REJECTED":
-      return `Ditolak server (tidak disimpan): ${Number(detail["not_group"] ?? 0)} bukan grup, ${Number(
-        detail["not_allowed_group"] ?? 0,
-      )} grup tidak diizinkan, ${Number(detail["invalid"] ?? 0)} tidak valid`;
+      return rejectedText(detail);
     case "PAIRED":
       return `Dipasangkan${detail["device_model"] ? ` (${String(detail["device_model"])})` : ""}`;
     case "REVOKED":

@@ -40,6 +40,10 @@ import {
   SINGLE_EVENT_TYPES,
   autoTimes,
   eventWarnings,
+  eventBlockers,
+  asCorrectionPreview,
+  roundEventTime,
+  roundingNote,
   findEvent,
   normalizeEventType,
   parseEventForm,
@@ -197,6 +201,13 @@ export function EventDialog({
         throw new Error("");
       }
       setErrors({});
+      // The database refuses these anyway (migration 0013); say why before sending.
+      const blocked = eventBlockers(events, {
+        type,
+        occurredAt: result.values.occurredAt,
+        ...(event ? { ignoreId: event.id } : {}),
+      });
+      if (blocked.length > 0) throw new Error(blocked[0]);
       if (event) await updateEvent(event.id, result.values);
       else await addEvent(activityId, result.values);
     },
@@ -214,7 +225,20 @@ export function EventDialog({
   const warnings = iso
     ? eventWarnings(events, { type, occurredAt: iso, ...(event ? { ignoreId: event.id } : {}) })
     : [];
-  const preview = type === "AS" && iso && !editing ? autoTimes(iso) : null;
+  const blockers = iso
+    ? eventBlockers(events, { type, occurredAt: iso, ...(event ? { ignoreId: event.id } : {}) })
+    : [];
+  const preview = type === "AS" && iso && !editing ? autoTimes(roundEventTime("AS", iso)) : null;
+  // The time that will be recorded (migration 0013): only shown when the typed time is not on a 5-minute step,
+  // and not for an unchanged time of an existing event (that one stays as stored).
+  const rounding =
+    iso && !(event && Date.parse(event.occurred_at) === Date.parse(iso))
+      ? roundingNote(type, iso)
+      : null;
+  const recalculated =
+    type === "AS" && iso && event && blockers.length === 0
+      ? asCorrectionPreview(events, event.id, iso)
+      : [];
 
   return (
     <Shell
@@ -253,12 +277,32 @@ export function EventDialog({
           onChange={(e) => setOccurredAt(e.target.value)}
         />
       </Row>
+      {rounding ? <p className="text-sm text-muted-foreground">{rounding}</p> : null}
       {preview ? (
         <p className="rounded-md bg-accent px-3 py-2 text-sm text-accent-foreground">
           Otomatis dicatat: {formatWitaTime(preview.hciIds)} HCI &amp; IDS dan{" "}
           {formatWitaTime(preview.comm)} Commenced Loading. Nomor sandar diberikan jika A/S ini yang
           pertama.
         </p>
+      ) : null}
+      {recalculated.length > 0 ? (
+        <p className="rounded-md bg-accent px-3 py-2 text-sm text-accent-foreground">
+          Dihitung ulang otomatis dari A/S baru:{" "}
+          {recalculated
+            .map((item) => `${formatWitaTime(item.at)} ${EVENT_LABELS[item.type]}`)
+            .join(" dan ")}
+          .
+        </p>
+      ) : null}
+      {blockers.length > 0 ? (
+        <ul
+          role="alert"
+          className="space-y-1 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          {blockers.map((blocker) => (
+            <li key={blocker}>✕ {blocker}</li>
+          ))}
+        </ul>
       ) : null}
       {type === "STOP_LOADING" ? (
         <Row

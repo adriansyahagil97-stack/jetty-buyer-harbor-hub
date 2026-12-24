@@ -19,8 +19,12 @@ const db = supabase as unknown as SupabaseClient;
 
 export class ActivityApiError extends Error {}
 
-function fail(error: { message: string }): never {
-  throw new ActivityApiError(activityErrorMessage(error.message));
+// The chronology refusals of migration 0013 carry which events are in the way; show them too.
+const CHRONOLOGY_CODES =
+  /HCI_IDS_SEBELUM_AS|HCI_IDS_SESUDAH_COMM|AS_KOREKSI_KONFLIK|AUTO_TIDAK_SESUAI_AS/;
+function fail(error: { message: string; details?: string | null }): never {
+  const extra = CHRONOLOGY_CODES.test(error.message) && error.details ? ` (${error.details})` : "";
+  throw new ActivityApiError(activityErrorMessage(error.message) + extra);
 }
 
 // ---------- reference data ----------
@@ -115,7 +119,9 @@ export const activityDetailQuery = (id: string) =>
         db.from("activities").select(ACTIVITY_COLUMNS).eq("id", id).maybeSingle(),
         db
           .from("activity_events")
-          .select("id, activity_id, event_type, occurred_at, source, reason, gunung, source_text")
+          .select(
+            "id, activity_id, event_type, occurred_at, source, reason, gunung, source_text, source_occurred_at",
+          )
           .eq("activity_id", id)
           .order("occurred_at"),
         db

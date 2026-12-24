@@ -52,6 +52,19 @@ export const APPLY_MODE_LABELS: Record<ApplyMode, string> = {
   REVIEW_ONLY: "Mode bayangan (semua masuk Review Queue)",
 };
 
+/** The text of a REJECTED event: counters only, never text or titles. */
+export function rejectedText(detail: Record<string, unknown>): string {
+  const parts = [
+    `${Number(detail["not_group"] ?? 0)} bukan grup`,
+    `${Number(detail["not_allowed_group"] ?? 0)} grup tidak diizinkan`,
+    `${Number(detail["invalid"] ?? 0)} tidak valid`,
+  ];
+  // Counted since migration 0011, only when not zero.
+  if (detail["group_id_missing"]) parts.push(`${Number(detail["group_id_missing"])} tanpa ID grup`);
+  if (detail["renamed"]) parts.push(`${Number(detail["renamed"])} grup berganti nama`);
+  return `Ditolak server (tidak disimpan): ${parts.join(", ")}`;
+}
+
 export const GAP_REASON_LABELS: Record<string, string> = {
   SUMMARY: "WhatsApp meringkas beberapa pesan; sebagian mungkin terlewat",
   TRUNCATED: "Pesan mungkin terpotong di notifikasi",
@@ -59,6 +72,9 @@ export const GAP_REASON_LABELS: Record<string, string> = {
   QUEUE_OVERFLOW: "Antrean di HP penuh",
   FORMAT_UNKNOWN: "Format notifikasi tidak dikenali",
   APP_RESTARTED: "Aplikasi dimulai ulang (HP restart atau aplikasi dihentikan)",
+  // Migration 0011: a group is recognised by its WhatsApp group id, never by its name alone.
+  GROUP_ID_MISSING: "Notifikasi grup tanpa ID grup WhatsApp; pesan tidak dikirim",
+  GROUP_RENAMED: "Grup berganti nama di WhatsApp; hapus grup lama dan daftarkan nama barunya",
   OTHER: "Lainnya",
 };
 

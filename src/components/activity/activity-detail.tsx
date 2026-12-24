@@ -59,7 +59,7 @@ import {
   canEditEvents,
   canReadChangeLog,
 } from "@/lib/activity-permissions";
-import { WITA_LABEL, formatWitaDateTime } from "@/lib/wita";
+import { WITA_LABEL, formatWitaDateTime, formatWitaTime } from "@/lib/wita";
 
 type Confirm = { title: string; description: string; run: () => Promise<unknown> } | null;
 
@@ -220,13 +220,21 @@ export function ActivityDetailPage({
                       <div className="min-w-0">
                         <p className="font-mono text-sm text-muted-foreground">
                           {formatWitaDateTime(event.occurred_at)}
+                          {event.source_occurred_at &&
+                          Date.parse(event.source_occurred_at) !== Date.parse(event.occurred_at) ? (
+                            <span className="ml-2 font-sans text-xs">
+                              (dilaporkan {formatWitaTime(event.source_occurred_at)})
+                            </span>
+                          ) : null}
                         </p>
                         <p className="font-medium">
                           {event.event_type === "HCI_IDS" ? "HCI & IDS" : describeEvent(event)}
                         </p>
                         {event.source === "AUTO" ? (
                           <p className="text-xs text-muted-foreground">
-                            Dihitung otomatis dari A/S
+                            {event.source_occurred_at
+                              ? "Dihitung otomatis dari A/S, sesuai laporan pesan"
+                              : "Dihitung otomatis dari A/S"}
                           </p>
                         ) : null}
                         {event.source === "AI" ? (
