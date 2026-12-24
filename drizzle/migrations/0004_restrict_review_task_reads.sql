@@ -1,0 +1,1 @@
+ALTER POLICY "review read" ON public.review_tasks TO authenticated USING ((SELECT public.is_reviewer((SELECT auth.uid()))));

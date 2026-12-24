@@ -2,6 +2,11 @@
 
 Each step starts only after the owner approves it.
 
+## Selected security fix — Review Queue access
+- [x] Restrict review-task reads in Lovable Cloud to Administrator and Coordinator; leave other policies and all records unchanged.
+- [x] Verify the deployed policy and test all role cases with synthetic rows in disposable local PostgreSQL (`nix shell nixpkgs#postgresql -c bash src/test/run-review-access.sh`).
+- Live role testing with additional accounts remains prohibited without the owner's approval; no next phase or publishing is included.
+
 - [x] 1. Bring existing work in: backend on, plan + report formats saved, database design recreated unchanged (21 tables). Old backend held no data; starting clean.
 - [ ] 2. Sign-in (email + password, sign-up, forgot/reset), first Administrator = the owner's designated email, granted only once that email is verified, app layout (Indonesian, WITA) — built; signed-in flow with a real account still to be confirmed by the owner.
 - [ ] 3A. Data Master: Buyer and Jetty pages — built and checked with simulated data; live check (admin save, read-only role refused by the database) waits for the owner to sign up and approve role testing.
