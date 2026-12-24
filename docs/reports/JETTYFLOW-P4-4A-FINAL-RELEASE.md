@@ -187,9 +187,23 @@ Uji tulis tidak dijalankan di Preview, termasuk transaksi yang di-rollback, kare
 - Tindakan: commit laporan ini di-push ke `dev` lebih dulu (SHA baru), baru kemudian ke branch fitur. Hasil verifikasinya ada di bagian 9.
 - Aplikasi lama tetap berjalan dengan database baru: kolom lama tidak berubah, dan `source_occurred_at` hanya dibaca oleh kode baru.
 
-## 9. Verifikasi deploy
+## 9. Verifikasi deploy — GAGAL, release dihentikan di langkah Worker
 
-Diisi sesudah build `dev` dengan commit laporan ini selesai.
+- Commit laporan `6d2fa21` di-push ke `dev` lebih dulu (SHA baru, belum pernah di-push ke branch lain).
+- GitHub check `Workers Builds: jettyflow-preview` = failure (00:46:48–00:47:19 UTC). Build Cloudflare: `f749e14a-28b3-4362-b601-1e1e10463ab0`.
+- Hasil pemeriksaan isi `https://jettyflow-preview.adriansyahagil97.workers.dev`: 82 file JS/CSS diambil sampai habis.
+  - Teks baru **tidak ada**: "Dicatat sebagai", `AS_KOREKSI_KONFLIK`, `HCI_IDS_SEBELUM_AS`, "Dihitung ulang otomatis", "dilaporkan".
+  - Teks lama "Dihitung otomatis dari A/S" ada.
+  - Build lokal dari commit yang sama memuat teks baru.
+- Kesimpulan: **Worker Preview belum diperbarui**. Dugaan "SHA yang sama tidak dibangun ulang" (bagian 8) **gugur**, karena SHA baru pun tidak tayang.
+- Catatan pembanding: untuk `87d2782` (22-12-2026) check GitHub juga failure dengan durasi sama, tetapi log Cloudflare menyatakan deploy berhasil. Jadi status GitHub tidak cukup untuk menentukan penyebabnya. Log build Cloudflare tidak dapat dibaca dari sesi ini (dashboard dan API Cloudflare tidak terjangkau, tidak ada kredensial). Pengaturan Cloudflare tidak diubah.
+- Yang perlu dilihat pemilik: log build `f749e14a…` di dashboard Cloudflare (Workers → jettyflow-preview → Deployments/Builds), terutama langkah yang gagal dan pengaturan _Production branch_ serta _Deploy command_.
+- Dampak saat ini:
+  - Database Preview sudah memakai 0013; aplikasi lama tetap kompatibel.
+  - Waktu tetap dibulatkan oleh database.
+  - Formulir lama belum menampilkan "Dicatat sebagai …". Pratinjau AUTO di formulir lama dapat berbeda beberapa menit dari yang tersimpan bila A/S tidak bulat.
+  - Penolakan kronologi tampil sebagai pesan umum, bukan pesan khusus.
+  - Data tidak rusak.
 
 ## 10. Risiko dan pertanyaan terbuka untuk pemilik
 
