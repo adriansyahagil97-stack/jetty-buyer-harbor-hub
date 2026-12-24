@@ -140,7 +140,9 @@ select t.ok('1c order A/S < HCI & IDS < COMM', t.ordered('UJI BG 301'));
 -- ===== 2. "HCI" and "IDS" on two lines of one message, same time: still one event =====
 select t.msg_for('UJI BG 301', E'08:35 HCI\n08:35 IDS',
   jsonb_build_array(t.it('UJI BG 301', 'HCI_IDS', '08:35', '08:35 HCI'), t.it('UJI BG 301', 'HCI_IDS', '08:35', '08:35 IDS'))) as r2 \gset
-select t.ok('2a both lines are DUPLICATE of the one stored HCI & IDS (no review)', t.st(:'r2', 0) = 'DUPLICATE' and t.st(:'r2', 1) = 'DUPLICATE', :'r2');
+-- Owner decision 24-12-2026 (migration 0014): an explicit report at the AUTO time confirms it (source AI, locked).
+select t.ok('2a the first line confirms the one stored HCI & IDS (APPLIED, AI), the second is its DUPLICATE (no review)',
+  t.st(:'r2', 0) = 'APPLIED' and t.st(:'r2', 1) = 'DUPLICATE' and t.ev('UJI BG 301') like '%HCI_IDS 08:35 AI%', :'r2');
 select t.ok('2b still exactly one HCI & IDS', t.n('UJI BG 301', 'HCI_IDS') = 1, t.ev('UJI BG 301'));
 
 -- ===== 3. "HCI & IDS" reported again: duplicate, one event =====
@@ -153,8 +155,9 @@ select t.arrive('UJI BG 302') as a4 \gset
 select t.msg_for('UJI BG 302', E'08:30 Alongside\n08:35 HCI & IDS\n08:40 Commenced Loading',
   jsonb_build_array(t.it('UJI BG 302', 'AS', '08:30', '08:30 Alongside'), t.it('UJI BG 302', 'HCI_IDS', '08:35', '08:35 HCI & IDS'),
     t.it('UJI BG 302', 'COMM', '08:40', '08:40 Commenced Loading'))) as r4 \gset
-select t.ok('4a A/S APPLIED, HCI & IDS and COMM DUPLICATE of the automatic ones',
-  t.st(:'r4', 0) = 'APPLIED' and t.st(:'r4', 1) = 'DUPLICATE' and t.st(:'r4', 2) = 'DUPLICATE', :'r4');
+select t.ok('4a A/S APPLIED; HCI & IDS and COMM confirm the automatic ones (APPLIED, AI; 0014)',
+  t.st(:'r4', 0) = 'APPLIED' and t.st(:'r4', 1) = 'APPLIED' and t.st(:'r4', 2) = 'APPLIED'
+  and t.ev('UJI BG 302') = 'ARV 08:00 AI, AS 08:30 AI, HCI_IDS 08:35 AI, COMM 08:40 AI', :'r4');
 select t.ok('4b one HCI & IDS, one COMM, in order', t.n('UJI BG 302', 'HCI_IDS') = 1 and t.n('UJI BG 302', 'COMM') = 1 and t.ordered('UJI BG 302'), t.ev('UJI BG 302'));
 
 -- ===== 5. a different time for HCI or IDS is a conflict for a person, never a second event =====
@@ -189,10 +192,19 @@ select t.expect_err('6d the table itself refuses an "IDS" row (check constraint)
 set role authenticated; select set_config('request.jwt.claim.sub', :K1, false);
 
 -- ===== 7. correcting A/S moves the automatic HCI & IDS and COMM along; still one each, still in order =====
-select public.update_activity_event(t.event_id('UJI BG 302', 'AS'), '2026-12-19 08:45+08');
+-- UJI BG 303: no report of HCI & IDS / COMM, so both are still AUTO.
+select t.arrive('UJI BG 303') as a7 \gset
+select t.msg_for('UJI BG 303', '08:30 Alongside', jsonb_build_array(t.it('UJI BG 303', 'AS', '08:30', '08:30 Alongside'))) as r7 \gset
+select public.update_activity_event(t.event_id('UJI BG 303', 'AS'), '2026-12-19 08:45+08');
 select t.ok('7a A/S 08:30 -> 08:45: HCI & IDS 08:50, COMM 08:55, one each',
-  t.ev('UJI BG 302') = 'ARV 08:00 AI, AS 08:45 AI, HCI_IDS 08:50 AUTO, COMM 08:55 AUTO', t.ev('UJI BG 302'));
-select t.ok('7b order A/S < HCI & IDS < COMM after the correction', t.ordered('UJI BG 302'));
+  t.ev('UJI BG 303') = 'ARV 08:00 AI, AS 08:45 AI, HCI_IDS 08:50 AUTO, COMM 08:55 AUTO', t.ev('UJI BG 303'));
+select t.ok('7b order A/S < HCI & IDS < COMM after the correction', t.ordered('UJI BG 303'));
+-- UJI BG 302: HCI & IDS and COMM were confirmed by the message in 4 (0014): they are locked.
+select t.expect_err('7c A/S -> 08:45 would put A/S after the confirmed HCI & IDS 08:35: refused',
+  format('select public.update_activity_event(%L, %L)', t.event_id('UJI BG 302', 'AS'), '2026-12-19 08:45+08'), 'AS_KOREKSI_KONFLIK');
+select public.update_activity_event(t.event_id('UJI BG 302', 'AS'), '2026-12-19 08:25+08');
+select t.ok('7d A/S -> 08:25 keeps the order: allowed, confirmed HCI & IDS 08:35 and COMM 08:40 not moved',
+  t.ev('UJI BG 302') = 'ARV 08:00 AI, AS 08:25 AI, HCI_IDS 08:35 AI, COMM 08:40 AI' and t.ordered('UJI BG 302'), t.ev('UJI BG 302'));
 
 -- ===== 8. in all test data: never more than one HCI & IDS per activity, never an HCI or IDS row =====
 reset role;

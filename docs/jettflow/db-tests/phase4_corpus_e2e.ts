@@ -573,12 +573,23 @@ ok(
   /^BBA-\d{2}-\d{2}$/.test(act()?.code ?? ""),
   act(),
 );
+// Owner decision 24-12-2026 (migration 0014): an explicit report at the AUTO time confirms it: the same row becomes
+// AI (locked against A/S recalculation); never a second HCI & IDS. The same report again is a duplicate.
 const e3 = await paste(H2 + "08:35 HCI");
 ok(
   "event",
-  "D4: HCI yang dilaporkan lagi tidak membuat HCI & IDS kedua",
-  events().filter((e) => e.t === "HCI_IDS").length === 1 && e3.items[0]?.status !== "APPLIED",
+  "D4: HCI yang dilaporkan pada jam otomatis mengonfirmasinya (sumber AI), tidak membuat HCI & IDS kedua",
+  events().filter((e) => e.t === "HCI_IDS").length === 1 &&
+    e3.items[0]?.status === "APPLIED" &&
+    events().find((e) => e.t === "HCI_IDS")?.src === "AI",
   e3.items,
+);
+const e3b = await paste(H2 + "08:35 HCI & IDS");
+ok(
+  "event",
+  "D4b: laporan HCI & IDS yang sama lagi: DUPLICATE, tetap satu",
+  events().filter((e) => e.t === "HCI_IDS").length === 1 && e3b.items[0]?.status === "DUPLICATE",
+  e3b.items,
 );
 const e4 = await paste(
   H2 +

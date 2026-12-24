@@ -289,13 +289,16 @@ select t.ok('AU1 A/S 21:50 -> HCI & IDS 21:55 AUTO, COMM 22:00 AUTO (one each)',
 select t.ids('UJI BG 430') as ids430 \gset
 select t.audit_all() as au430 \gset
 select t.msg_for('UJI BG 430', '21:55 HCI & IDS', jsonb_build_array(t.it('UJI BG 430', 'HCI_IDS', '21:55', '21:55 HCI & IDS'))) as r430b \gset
-select t.ok('AU2 actual HCI & IDS 21:55 = AUTO: DUPLICATE; time and source unchanged',
-  t.st(:'r430b', 0) = 'DUPLICATE' and t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AUTO, COMM 22:00 AUTO', t.ev('UJI BG 430'));
-select t.ok('AU2b ...only the report is noted on the row (reported time, message)',
-  t.rep('UJI BG 430', 'HCI_IDS') = '19-12-2026 21:55' and t.msg_id('UJI BG 430', 'HCI_IDS') = (:'r430b'::jsonb ->> 'message_id')::uuid);
+-- Owner decision 24-12-2026 (migration 0014): an explicit report at the AUTO time confirms and locks the row (AI).
+select t.ok('AU2 actual HCI & IDS 21:55 = AUTO: APPLIED as a confirmation; time unchanged, source AUTO -> AI (locked)',
+  t.st(:'r430b', 0) = 'APPLIED' and t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AI, COMM 22:00 AUTO', t.ev('UJI BG 430'));
+select t.ok('AU2b ...same row, reported time and message linked; audit AUTO 21:55 -> AI 21:55',
+  t.ids('UJI BG 430') = :'ids430' and t.rep('UJI BG 430', 'HCI_IDS') = '19-12-2026 21:55'
+  and t.msg_id('UJI BG 430', 'HCI_IDS') = (:'r430b'::jsonb ->> 'message_id')::uuid
+  and t.last_audit('UJI BG 430', 'HCI_IDS') = 'AUTO 21:55 -> AI 21:55', t.last_audit('UJI BG 430', 'HCI_IDS'));
 select t.msg_for('UJI BG 430', '22:10 Comm', jsonb_build_array(t.it('UJI BG 430', 'COMM', '22:10', '22:10 Comm'))) as r430c \gset
 select t.ok('AU3 actual COMM 22:10 replaces COMM AUTO 22:00: APPLIED, HCI & IDS stays 21:55',
-  t.st(:'r430c', 0) = 'APPLIED' and t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AUTO, COMM 22:10 AI', t.ev('UJI BG 430') || ' ' || :'r430c');
+  t.st(:'r430c', 0) = 'APPLIED' and t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AI, COMM 22:10 AI', t.ev('UJI BG 430') || ' ' || :'r430c');
 select t.ok('AU3b same row: event ids unchanged, exactly one COMM, one HCI & IDS', t.ids('UJI BG 430') = :'ids430' and t.n('UJI BG 430', 'COMM') = 1 and t.n('UJI BG 430', 'HCI_IDS') = 1);
 select t.ok('AU3c provenance: source AI, message linked, reported time 22:10, result says which AUTO time it replaced',
   t.msg_id('UJI BG 430', 'COMM') = (:'r430c'::jsonb ->> 'message_id')::uuid and t.rep('UJI BG 430', 'COMM') = '19-12-2026 22:10'
@@ -317,7 +320,8 @@ select t.msg_for('UJI BG 431', '22:12 Comm', jsonb_build_array(t.it('UJI BG 431'
 select t.ok('AU8 actual COMM 22:12 -> recorded 22:10 (nearest), reported 22:12 kept',
   t.wita('UJI BG 431', 'COMM') = '19-12-2026 22:10' and t.rep('UJI BG 431', 'COMM') = '19-12-2026 22:12' and t.ev('UJI BG 431') like '%COMM 22:10 AI', t.ev('UJI BG 431'));
 select t.msg_for('UJI BG 431', '21:57 HCI & IDS', jsonb_build_array(t.it('UJI BG 431', 'HCI_IDS', '21:57', '21:57 HCI & IDS'))) as r431c \gset
-select t.ok('AU9 actual HCI & IDS 21:57 rounds to the AUTO 21:55: DUPLICATE', t.st(:'r431c', 0) = 'DUPLICATE' and t.ev('UJI BG 431') like '%HCI_IDS 21:55 AUTO%', :'r431c');
+select t.ok('AU9 actual HCI & IDS 21:57 rounds to the AUTO 21:55: confirmation (APPLIED, AI), reported 21:57 kept (0014)',
+  t.st(:'r431c', 0) = 'APPLIED' and t.ev('UJI BG 431') like '%HCI_IDS 21:55 AI%' and t.rep('UJI BG 431', 'HCI_IDS') = '19-12-2026 21:57', :'r431c');
 
 select t.arrive_at('UJI BG 432', '21:00') as a432 \gset
 select t.msg_for('UJI BG 432', '21:50 Alongside', jsonb_build_array(t.it('UJI BG 432', 'AS', '21:50', '21:50 Alongside'))) as r432 \gset
@@ -339,20 +343,20 @@ select t.arrive_at('UJI BG 434', '21:00') as a434 \gset
 select t.msg_for('UJI BG 434', E'21:50 Alongside\n21:55 HCI & IDS\n22:10 Comm',
   jsonb_build_array(t.it('UJI BG 434', 'AS', '21:50', '21:50 Alongside'), t.it('UJI BG 434', 'HCI_IDS', '21:55', '21:55 HCI & IDS'),
                     t.it('UJI BG 434', 'COMM', '22:10', '22:10 Comm'))) as r434 \gset
-select t.ok('AU12 one message A/S 21:50, HCI & IDS 21:55, COMM 22:10: APPLIED, DUPLICATE, APPLIED; one row each',
-  t.st(:'r434', 0) = 'APPLIED' and t.st(:'r434', 1) = 'DUPLICATE' and t.st(:'r434', 2) = 'APPLIED'
-  and t.ev('UJI BG 434') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AUTO, COMM 22:10 AI', t.ev('UJI BG 434') || ' ' || :'r434');
+select t.ok('AU12 one message A/S 21:50, HCI & IDS 21:55, COMM 22:10: all APPLIED (HCI & IDS confirmed, 0014); one row each',
+  t.st(:'r434', 0) = 'APPLIED' and t.st(:'r434', 1) = 'APPLIED' and t.st(:'r434', 2) = 'APPLIED'
+  and t.ev('UJI BG 434') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AI, COMM 22:10 AI', t.ev('UJI BG 434') || ' ' || :'r434');
 select t.msg_for('UJI BG 434', E'22:10 Comm\n21:50 Alongside\n21:55 HCI & IDS',
   jsonb_build_array(t.it('UJI BG 434', 'COMM', '22:10', '22:10 Comm'), t.it('UJI BG 434', 'AS', '21:50', '21:50 Alongside'),
                     t.it('UJI BG 434', 'HCI_IDS', '21:55', '21:55 HCI & IDS'))) as r434b \gset
 select t.ok('AU13 the same report sent again in another order: all DUPLICATE, nothing changes',
   t.st(:'r434b', 0) = 'DUPLICATE' and t.st(:'r434b', 1) = 'DUPLICATE' and t.st(:'r434b', 2) = 'DUPLICATE'
-  and t.ev('UJI BG 434') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AUTO, COMM 22:10 AI', :'r434b');
+  and t.ev('UJI BG 434') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AI, COMM 22:10 AI', :'r434b');
 select t.msg_for('UJI BG 434', E'21:50 Alongside\n21:55 HCI & IDS\n22:10 Comm',
   jsonb_build_array(t.it('UJI BG 434', 'AS', '21:50', '21:50 Alongside'))) as r434c \gset
 select t.ok('AU14 the very same message again: kept once (already processed), nothing changes',
   (:'r434c'::jsonb ->> 'already_processed') = 'true' and (:'r434c'::jsonb ->> 'message_id') = (:'r434'::jsonb ->> 'message_id')
-  and t.ev('UJI BG 434') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AUTO, COMM 22:10 AI', :'r434c');
+  and t.ev('UJI BG 434') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AI, COMM 22:10 AI', :'r434c');
 
 -- Review Queue: an approved reading replaces the AUTO one the same way.
 select t.arrive_at('UJI BG 435', '21:00') as a435 \gset
@@ -399,15 +403,29 @@ select t.ok('K4 a corrected A/S is rounded up again: 09:01 -> 09:05, HCI & IDS 0
   t.ev('UJI BG 404') = 'ARV 08:00 AI, AS 09:05 AI, HCI_IDS 09:10 AUTO, COMM 09:15 AUTO' and t.rep('UJI BG 404', 'AS') = '19-12-2026 09:01', t.ev('UJI BG 404'));
 select t.upd('UJI BG 404', 'AS', '09:00');
 
--- After the actual COMM came in (UJI BG 430: A/S 21:50, HCI & IDS 21:55 AUTO, COMM 22:10 AI).
-select t.upd('UJI BG 430', 'AS', '21:58');
-select t.ok('K5 A/S 21:50 -> 21:58 (-> 22:00) after the actual COMM: HCI & IDS AUTO -> 22:05, COMM 22:10 (actual) untouched',
-  t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 22:00 AI, HCI_IDS 22:05 AUTO, COMM 22:10 AI', t.ev('UJI BG 430'));
+-- After both were confirmed by messages (UJI BG 430: A/S 21:50, HCI & IDS 21:55 AI, COMM 22:10 AI). Owner decision
+-- 24-12-2026 (0014): confirmed events are locked; the correction is allowed only while the order stays valid.
 select t.audit_all() as au430k \gset
-select t.expect_err('K6 A/S -> 22:03 (-> 22:05) would put HCI & IDS 22:10 on COMM 22:10: refused (AS_KOREKSI_KONFLIK)',
-  $q$select t.upd('UJI BG 430', 'AS', '22:03')$q$, 'AS_KOREKSI_KONFLIK');
-select t.ok('K6b nothing changed (no partial change, no audit rows)',
-  t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 22:00 AI, HCI_IDS 22:05 AUTO, COMM 22:10 AI' and t.audit_all() = :au430k, t.ev('UJI BG 430'));
+select t.expect_err_detail('K5 A/S 21:50 -> 21:58 (-> 22:00) after HCI & IDS 21:55 was confirmed: refused, the confirmed time is not moved',
+  $q$select t.upd('UJI BG 430', 'AS', '21:58')$q$, 'AS_KOREKSI_KONFLIK', '%HCI & IDS 19-12-2026 21:55 (dari pesan)%');
+select t.ok('K5b nothing changed (no partial change, no audit rows)',
+  t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AI, COMM 22:10 AI' and t.audit_all() = :au430k, t.ev('UJI BG 430'));
+select t.upd('UJI BG 430', 'AS', '21:45');
+select t.ok('K5c A/S -> 21:45 keeps the order: allowed; confirmed HCI & IDS 21:55 and COMM 22:10 stay (not recalculated)',
+  t.ev('UJI BG 430') = 'ARV 21:00 AI, AS 21:45 AI, HCI_IDS 21:55 AI, COMM 22:10 AI', t.ev('UJI BG 430'));
+
+-- Only the actual COMM came in; HCI & IDS is still AUTO and still follows A/S.
+select t.arrive_at('UJI BG 437', '21:00') as a437 \gset
+select t.msg_for('UJI BG 437', '21:50 Alongside', jsonb_build_array(t.it('UJI BG 437', 'AS', '21:50', '21:50 Alongside'))) as r437 \gset
+select t.msg_for('UJI BG 437', '22:10 Comm', jsonb_build_array(t.it('UJI BG 437', 'COMM', '22:10', '22:10 Comm'))) as r437b \gset
+select t.upd('UJI BG 437', 'AS', '21:58');
+select t.ok('K6 A/S 21:50 -> 21:58 (-> 22:00) after the actual COMM: HCI & IDS AUTO -> 22:05, COMM 22:10 (actual) untouched',
+  t.ev('UJI BG 437') = 'ARV 21:00 AI, AS 22:00 AI, HCI_IDS 22:05 AUTO, COMM 22:10 AI', t.ev('UJI BG 437'));
+select t.audit_all() as au437 \gset
+select t.expect_err('K6b A/S -> 22:03 (-> 22:05) would put HCI & IDS 22:10 on COMM 22:10: refused (AS_KOREKSI_KONFLIK)',
+  $q$select t.upd('UJI BG 437', 'AS', '22:03')$q$, 'AS_KOREKSI_KONFLIK');
+select t.ok('K6c nothing changed (no partial change, no audit rows)',
+  t.ev('UJI BG 437') = 'ARV 21:00 AI, AS 22:00 AI, HCI_IDS 22:05 AUTO, COMM 22:10 AI' and t.audit_all() = :au437, t.ev('UJI BG 437'));
 
 -- Hand-entered times: the correction is allowed while the order stays valid (owner, 24-12-2026).
 select t.arrive('UJI BG 405') as a405 \gset
@@ -469,7 +487,8 @@ select t.ok('A3d refused moves changed nothing', t.ev('UJI BG 402') = 'ARV 08:00
 select t.arrive('UJI BG 403') as a403 \gset
 select t.msg_for('UJI BG 403', '08:30 Alongside', jsonb_build_array(t.it('UJI BG 403', 'AS', '08:30', '08:30 Alongside'))) as r403 \gset
 select t.msg_for('UJI BG 403', E'08:35 HCI\n08:35 IDS', jsonb_build_array(t.it('UJI BG 403', 'HCI_IDS', '08:35', '08:35 HCI'), t.it('UJI BG 403', 'HCI_IDS', '08:35', '08:35 IDS'))) as r403b \gset
-select t.ok('A4 "HCI" and "IDS" at A/S + 5 stay one event (both DUPLICATE)', t.st(:'r403b', 0) = 'DUPLICATE' and t.st(:'r403b', 1) = 'DUPLICATE' and t.n('UJI BG 403', 'HCI_IDS') = 1, :'r403b');
+select t.ok('A4 "HCI" and "IDS" at A/S + 5 stay one event: the first confirms it (APPLIED, 0014), the second is DUPLICATE',
+  t.st(:'r403b', 0) = 'APPLIED' and t.st(:'r403b', 1) = 'DUPLICATE' and t.n('UJI BG 403', 'HCI_IDS') = 1 and t.ev('UJI BG 403') like '%HCI_IDS 08:35 AI%', :'r403b');
 select t.expect_err('A5 no separate code HCI', $q$select t.add('UJI BG 403', 'HCI', '08:36')$q$, 'EVENT_TYPE_INVALID');
 select t.expect_err('A5b no separate code IDS', $q$select t.add('UJI BG 403', 'IDS', '08:36')$q$, 'EVENT_TYPE_INVALID');
 select t.expect_err('A6 second HCI & IDS is refused', $q$select t.add('UJI BG 403', 'HCI_IDS', '08:36')$q$, 'EVENT_EXISTS');
@@ -498,9 +517,9 @@ select t.arrive('UJI BG 409') as a409 \gset
 select t.msg_for('UJI BG 409', E'08:35 HCI & IDS\n08:30 Alongside\n08:40 Comm',
   jsonb_build_array(t.it('UJI BG 409', 'HCI_IDS', '08:35', '08:35 HCI & IDS'), t.it('UJI BG 409', 'AS', '08:30', '08:30 Alongside'),
                     t.it('UJI BG 409', 'COMM', '08:40', '08:40 Comm'))) as r409 \gset
-select t.ok('D22 HCI & IDS written above A/S: A/S recorded first, HCI & IDS and COMM equal A/S + 5 / + 10 (DUPLICATE)',
-  t.st(:'r409', 0) = 'DUPLICATE' and t.st(:'r409', 1) = 'APPLIED' and t.st(:'r409', 2) = 'DUPLICATE'
-  and t.ev('UJI BG 409') = 'ARV 08:00 AI, AS 08:30 AI, HCI_IDS 08:35 AUTO, COMM 08:40 AUTO', t.ev('UJI BG 409') || ' ' || :'r409');
+select t.ok('D22 HCI & IDS written above A/S: A/S recorded first, then HCI & IDS and COMM confirm A/S + 5 / + 10 (APPLIED, AI; 0014)',
+  t.st(:'r409', 0) = 'APPLIED' and t.st(:'r409', 1) = 'APPLIED' and t.st(:'r409', 2) = 'APPLIED'
+  and t.ev('UJI BG 409') = 'ARV 08:00 AI, AS 08:30 AI, HCI_IDS 08:35 AI, COMM 08:40 AI', t.ev('UJI BG 409') || ' ' || :'r409');
 select t.ok('D22b answer keeps message order (index 0, 1, 2) and one HCI & IDS',
   (:'r409'::jsonb -> 'items' -> 0 ->> 'index') = '0' and (:'r409'::jsonb -> 'items' -> 2 ->> 'index') = '2' and t.n('UJI BG 409', 'HCI_IDS') = 1);
 
@@ -512,6 +531,101 @@ select t.ok('D23 A/S whose HCI & IDS (08:35) would not be before COMM 08:33 (-> 
   t.st(:'r410b', 0) = 'REVIEW' and t.codes(:'r410b', 0) = 'HCI_IDS_SESUDAH_COMM', :'r410b');
 select t.ok('D23b ...and no A/S, no HCI & IDS, no berthing number were kept', t.counts() = :'c410' and t.berthing('UJI BG 410') = '-'
   and t.ev('UJI BG 410') = 'ARV 08:00 AI, COMM 08:35 AI', t.ev('UJI BG 410') || ' ' || t.counts());
+
+-- ===== L. An explicit WhatsApp report locks the AUTO event (owner decision 24-12-2026, migration 0014) =====
+reset role;
+create or replace function t.ingest_at(p_text text, p_sent timestamptz, p_items jsonb) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  v := public.submit_incoming_message(p_text, 'PASTE', 'OTHER', p_sent, 'UJI GRUP', 'UJI PENGIRIM', true, null);
+  return t.full(public.apply_message_extraction((v ->> 'id')::uuid, 'rules-v2', p_items));
+end $$;
+create or replace function t.audit_ev() returns integer language sql security definer set search_path = public as $$
+  select count(*)::integer from public.audit_logs where table_name = 'activity_events' $$;
+grant execute on all functions in schema t to anon, authenticated;
+set role authenticated; select set_config('request.jwt.claim.sub', :K1, false);
+select t.arrive_at('UJI BG 440', '21:00') as a440 \gset
+select t.msg_for('UJI BG 440', '21:50 Alongside', jsonb_build_array(t.it('UJI BG 440', 'AS', '21:50', '21:50 Alongside'))) as r440 \gset
+select t.ids('UJI BG 440') as ids440 \gset
+select t.msg_for('UJI BG 440', '22:00 Comm', jsonb_build_array(t.it('UJI BG 440', 'COMM', '22:00', '22:00 Comm'))) as r440b \gset
+select t.ok('L1 explicit COMM 22:00 = AUTO 22:00: APPLIED, source AI, same row, message linked, audit AUTO 22:00 -> AI 22:00',
+  t.st(:'r440b', 0) = 'APPLIED' and t.ev('UJI BG 440') = 'ARV 21:00 AI, AS 21:50 AI, HCI_IDS 21:55 AUTO, COMM 22:00 AI'
+  and t.ids('UJI BG 440') = :'ids440' and t.msg_id('UJI BG 440', 'COMM') = (:'r440b'::jsonb ->> 'message_id')::uuid
+  and t.last_audit('UJI BG 440', 'COMM') = 'AUTO 22:00 -> AI 22:00', t.ev('UJI BG 440') || ' ' || :'r440b');
+select t.upd('UJI BG 440', 'AS', '21:45');
+select t.ok('L2 A/S corrected to 21:45: unconfirmed HCI & IDS AUTO -> 21:50, confirmed COMM 22:00 stays (locked)',
+  t.ev('UJI BG 440') = 'ARV 21:00 AI, AS 21:45 AI, HCI_IDS 21:50 AUTO, COMM 22:00 AI', t.ev('UJI BG 440'));
+select t.audit_all() as au440 \gset
+select t.expect_err_detail('L3 A/S -> 21:55 would put HCI & IDS AUTO 22:00 on the confirmed COMM 22:00: refused, reason names it',
+  $q$select t.upd('UJI BG 440', 'AS', '21:55')$q$, 'AS_KOREKSI_KONFLIK', '%COMM 19-12-2026 22:00 (dari pesan)%');
+select t.ok('L3b nothing changed, no audit rows', t.ev('UJI BG 440') = 'ARV 21:00 AI, AS 21:45 AI, HCI_IDS 21:50 AUTO, COMM 22:00 AI' and t.audit_all() = :au440, t.ev('UJI BG 440'));
+select t.msg_for('UJI BG 440', '22:00 Commenced loading', jsonb_build_array(t.it('UJI BG 440', 'COMM', '22:00', '22:00 Commenced loading'))) as r440c \gset
+select t.ok('L4 the same confirmation again: DUPLICATE, no new row, no audit row', t.st(:'r440c', 0) = 'DUPLICATE' and t.n('UJI BG 440', 'COMM') = 1 and t.audit_all() = :au440, :'r440c');
+select t.msg_for('UJI BG 440', '22:05 Comm', jsonb_build_array(t.it('UJI BG 440', 'COMM', '22:05', '22:05 Comm'))) as r440d \gset
+select t.ok('L5 a different report after the confirmation: REVIEW (KONFLIK), confirmed COMM 22:00 stays',
+  t.st(:'r440d', 0) = 'REVIEW' and t.codes(t.full(:'r440d'), 0) like '%KONFLIK_DENGAN_DATA_TERSIMPAN%' and t.wita('UJI BG 440', 'COMM') = '19-12-2026 22:00', t.full(:'r440d')::text);
+select t.ok('L5b the conflicting message is kept as sent, with an open review task', t.raw(:'r440d') = E'[UJI] BG UJI BG 440\n19-12-2026\n22:05 Comm' and t.open_review(t.full(:'r440d'), 0) is not null);
+
+-- Equal time alone is not a confirmation: only an item read from a message (or approved in Review) confirms.
+select t.arrive_at('UJI BG 441', '21:00') as a441 \gset
+select t.add('UJI BG 441', 'AS', '21:50') is not null as ok441 \gset
+select t.expect_err('L6 form: adding HCI & IDS 21:55 by hand next to the AUTO 21:55 is refused (EVENT_EXISTS), not a confirmation',
+  $q$select t.add('UJI BG 441', 'HCI_IDS', '21:55')$q$, 'EVENT_EXISTS');
+select t.upd('UJI BG 441', 'COMM', '22:00');
+select t.msg_for('UJI BG 441', '22:30 Stop loading hujan', jsonb_build_array(t.it('UJI BG 441', 'STOP_LOADING', '22:30', '22:30 Stop loading hujan') || '{"reason":"hujan"}')) as r441 \gset
+select t.ok('L6b saving the same COMM time and a message about another event confirm nothing: HCI & IDS and COMM stay AUTO',
+  t.ev('UJI BG 441') like 'ARV 21:00 AI, AS 21:50 MANUAL, HCI_IDS 21:55 AUTO, COMM 22:00 AUTO%', t.ev('UJI BG 441'));
+select t.msg_for('UJI BG 441', '21:55 HCI & IDS', jsonb_build_array(t.it('UJI BG 441', 'HCI_IDS', '21:55', '21:55 HCI & IDS') || '{"confidence":"low"}')) as r441b \gset
+select t.ok('L7 a doubtful HCI & IDS 21:55 goes to Review; until approved the AUTO row stays AUTO', t.st(:'r441b', 0) = 'REVIEW' and t.ev('UJI BG 441') like '%HCI_IDS 21:55 AUTO%', t.full(:'r441b')::text);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub', :C, false);
+select public.resolve_review_task(t.open_review(t.full(:'r441b'), 0), 'APPROVE') as rv441 \gset
+select t.ok('L7b Review approve at the AUTO time: outcome CONFIRMED_AUTO, source AI (locked), still one HCI & IDS',
+  (:'rv441'::jsonb ->> 'outcome') = 'CONFIRMED_AUTO' and t.ev('UJI BG 441') like '%HCI_IDS 21:55 AI%' and t.n('UJI BG 441', 'HCI_IDS') = 1, :'rv441');
+reset role; set role authenticated; select set_config('request.jwt.claim.sub', :K1, false);
+
+-- Midnight and the date change (WITA): the confirmation is on 20-12, A/S on 19-12.
+select t.arrive_at('UJI BG 442', '21:00') as a442 \gset
+select t.msg_for('UJI BG 442', '23:50 Alongside', jsonb_build_array(t.it('UJI BG 442', 'AS', '23:50', '23:50 Alongside'))) as r442 \gset
+select t.ingest_at(E'[UJI] BG UJI BG 442\n20-12-2026\n00:00 Comm', '2026-12-20 00:20+08',
+  jsonb_build_array(t.it('UJI BG 442', 'COMM', '00:00', '00:00 Comm') || '{"date":"2026-12-20"}')) as r442b \gset
+select t.ok('L8 A/S 19-12 23:50, COMM AUTO 20-12 00:00 confirmed by a message of 20-12: APPLIED, AI',
+  t.st(:'r442b', 0) = 'APPLIED' and t.wita('UJI BG 442', 'COMM') = '20-12-2026 00:00' and t.ev('UJI BG 442') like '%COMM 00:00 AI', t.ev('UJI BG 442') || ' ' || :'r442b');
+select t.upd('UJI BG 442', 'AS', '23:46');
+select t.ok('L8b A/S -> 19-12 23:46 rounds up to 23:50: unchanged', t.wita('UJI BG 442', 'AS') = '19-12-2026 23:50' and t.wita('UJI BG 442', 'HCI_IDS') = '19-12-2026 23:55', t.ev('UJI BG 442'));
+select t.upd('UJI BG 442', 'AS', '23:45');
+select t.ok('L8c A/S -> 23:45: HCI & IDS AUTO follows (23:50), confirmed COMM 20-12 00:00 stays (locked across midnight)',
+  t.wita('UJI BG 442', 'AS') = '19-12-2026 23:45' and t.wita('UJI BG 442', 'HCI_IDS') = '19-12-2026 23:50'
+  and t.wita('UJI BG 442', 'COMM') = '20-12-2026 00:00' and t.ev('UJI BG 442') like '%COMM 00:00 AI', t.ev('UJI BG 442'));
+
+-- ===== B. A chronology conflict created by the rounding goes to Review (owner decision 24-12-2026) =====
+select t.arrive_at('UJI BG 445', '21:00') as a445 \gset
+select t.msg_for('UJI BG 445', '21:51 Alongside', jsonb_build_array(t.it('UJI BG 445', 'AS', '21:51', '21:51 Alongside'))) as r445 \gset
+select t.ok('B1 A/S 21:51 is recorded at 21:55 (up); HCI & IDS 22:00 and COMM 22:05 AUTO',
+  t.ev('UJI BG 445') = 'ARV 21:00 AI, AS 21:55 AI, HCI_IDS 22:00 AUTO, COMM 22:05 AUTO', t.ev('UJI BG 445'));
+select t.ids('UJI BG 445') as ids445 \gset
+select t.audit_ev() as au445 \gset
+select t.msg_for('UJI BG 445', '21:52 HCI & IDS', jsonb_build_array(t.it('UJI BG 445', 'HCI_IDS', '21:52', '21:52 HCI & IDS'))) as r445b \gset
+select t.ok('B2 HCI & IDS 21:52 -> 21:50 comes before A/S 21:55: REVIEW (HCI_IDS_SEBELUM_AS), the reason lists the stored times',
+  t.st(:'r445b', 0) = 'REVIEW' and t.codes(t.full(:'r445b'), 0) = 'HCI_IDS_SEBELUM_AS'
+  and (t.full(:'r445b') -> 'items' -> 0 -> 'reasons' -> 0 ->> 'detail') like '%A/S 19-12-2026 21:55%', t.full(:'r445b')::text);
+select t.ok('B2b refused as a whole: the valid events, their rows and the audit trail are unchanged',
+  t.ev('UJI BG 445') = 'ARV 21:00 AI, AS 21:55 AI, HCI_IDS 22:00 AUTO, COMM 22:05 AUTO' and t.ids('UJI BG 445') = :'ids445' and t.audit_ev() = :au445,
+  t.ev('UJI BG 445') || ' event audit +' || (t.audit_ev() - :au445));
+select t.ok('B2c the original message is kept as sent, and the review task stores the reason',
+  t.raw(:'r445b') = E'[UJI] BG UJI BG 445\n19-12-2026\n21:52 HCI & IDS'
+  and (select reasons from t.review_tasks_all() where id = t.open_review(t.full(:'r445b'), 0)) -> 0 ->> 'code' = 'HCI_IDS_SEBELUM_AS');
+reset role; set role authenticated; select set_config('request.jwt.claim.sub', :C, false);
+select t.expect_err('B2d Review: approving it unchanged is refused again (HCI_IDS_SEBELUM_AS); the task stays open',
+  format('select public.resolve_review_task(%L, ''APPROVE'')', t.open_review(t.full(:'r445b'), 0)), 'HCI_IDS_SEBELUM_AS');
+select t.ok('B2e review task still open', t.open_review(t.full(:'r445b'), 0) is not null);
+reset role; set role authenticated; select set_config('request.jwt.claim.sub', :K1, false);
+select t.arrive_at('UJI BG 446', '21:00') as a446 \gset
+select t.msg_for('UJI BG 446', E'21:51 Alongside\n21:52 HCI & IDS',
+  jsonb_build_array(t.it('UJI BG 446', 'AS', '21:51', '21:51 Alongside'), t.it('UJI BG 446', 'HCI_IDS', '21:52', '21:52 HCI & IDS'))) as r446 \gset
+select t.ok('B3 the same two lines in one message: A/S recorded at 21:55, HCI & IDS to Review (HCI_IDS_SEBELUM_AS); message NEEDS_REVIEW',
+  t.st(:'r446', 0) = 'APPLIED' and t.st(:'r446', 1) = 'REVIEW' and t.codes(t.full(:'r446'), 1) = 'HCI_IDS_SEBELUM_AS'
+  and (t.full(:'r446') ->> 'status') = 'NEEDS_REVIEW' and t.ev('UJI BG 446') = 'ARV 21:00 AI, AS 21:55 AI, HCI_IDS 22:00 AUTO, COMM 22:05 AUTO',
+  t.ev('UJI BG 446') || ' ' || t.full(:'r446')::text);
 
 -- ===== E. Integrity and security =====
 -- UJI BG 404: A/S 08:30 -> 09:00 -> 08:45 -> 09:00 -> 09:00 -> 09:05 -> 09:00: 5 real recalculations.

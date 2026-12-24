@@ -128,22 +128,22 @@ bun docs/jettflow/db-tests/guard_corpus.ts jf_test   # PGHOST / PGPORT / PGUSER 
 
 Each suite needs its own fresh database. Expected last lines with 0000–0008:
 
-| Suite                                                | Expected                                             |
-| ---------------------------------------------------- | ---------------------------------------------------- |
-| `dbtest.sql`                                         | `80\|0\|80`                                          |
-| `dbtest_intake.sql`                                  | `59\|0\|59`                                          |
-| `dbtest_review.sql`                                  | `23\|0\|23`                                          |
-| `dbtest_device.sql`                                  | `55\|0\|55` (49 without 0008)                        |
-| `dbtest_guard.sql`                                   | `37\|0\|37`                                          |
-| `dbtest_guard_deep.sql`                              | `49\|0\|49`                                          |
-| `dbtest_guard_plan_words.sql` (0012)                 | `30\|0\|30` (13\|17\|30 on a database without 0012)  |
-| `dbtest_hci_ids.sql` (rule P4-4 / BR-T-11)           | `23\|0\|23` (21\|2\|23 without 0013: 5d, 5e)         |
-| `dbtest_hci_chronology.sql` (0013, P4-4a, BR-T-13)   | `108\|0\|108` (29\|57\|86 without 0013, stops)       |
-| `dbtest_hci_concurrency.sh` (0013, two sessions)     | `9\|0\|9` (after `dbtest_hci_chronology.sql`)        |
-| `guard_corpus.ts`                                    | `LULUS\|151\|0`                                      |
-| `parser_pipeline.ts`                                 | `71\|0\|71`                                          |
-| `stage2_e2e.ts` (local stack)                        | `140\|0\|140` (0000–0010, 0012, 0013); 141 with 0011 |
-| `phase4_corpus_e2e.ts` (local stack, fresh database) | `79\|0\|79` (0000–0010 and 0000–0011)                |
+| Suite                                                 | Expected                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------- |
+| `dbtest.sql`                                          | `80\|0\|80`                                                |
+| `dbtest_intake.sql`                                   | `59\|0\|59`                                                |
+| `dbtest_review.sql`                                   | `23\|0\|23`                                                |
+| `dbtest_device.sql`                                   | `55\|0\|55` (49 without 0008)                              |
+| `dbtest_guard.sql`                                    | `37\|0\|37`                                                |
+| `dbtest_guard_deep.sql`                               | `49\|0\|49`                                                |
+| `dbtest_guard_plan_words.sql` (0012)                  | `30\|0\|30` (13\|17\|30 on a database without 0012)        |
+| `dbtest_hci_ids.sql` (rule P4-4 / BR-T-11)            | `25\|0\|25` with 0013 + 0014 (21\|4\|25 without 0014)      |
+| `dbtest_hci_chronology.sql` (0013, 0014, BR-T-12..14) | `132\|0\|132` with 0013 + 0014 (110\|22\|132 without 0014) |
+| `dbtest_hci_concurrency.sh` (0013, two sessions)      | `9\|0\|9` (after `dbtest_hci_chronology.sql`)              |
+| `guard_corpus.ts`                                     | `LULUS\|151\|0`                                            |
+| `parser_pipeline.ts`                                  | `71\|0\|71`                                                |
+| `stage2_e2e.ts` (local stack)                         | `140\|0\|140` (0000–0010, 0012, 0013); 141 with 0011       |
+| `phase4_corpus_e2e.ts` (local stack, fresh database)  | `80\|0\|80` (0000–0010 and 0000–0011, with 0013 + 0014)    |
 
 - `guard_corpus.ts` replays the whole reader corpus (`src/test/fixtures/reader-cases.ts`). Every reading
   the reader is sure about must pass. 20 forged F-1 attacks and every forged "sure" version of an unsure
@@ -253,8 +253,9 @@ psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_message_privacy.sql | 
   trigger (`activity_events_hci_chronology`).
 - **AUTO replaced by the report.** A message or an approved Review that reports HCI & IDS or COMM while the
   AUTO one exists updates the **same row** (no second row): time = rounded report, source AI, message
-  linked, audit row `AUTO hh:mm -> AI hh:mm`. A report equal to the AUTO time changes no time and is noted
-  as a duplicate (the message is linked to the row). A second, different report after that goes to Review.
+  linked, audit row `AUTO hh:mm -> AI hh:mm`. Under 0013 alone a report equal to the AUTO time changed no
+  time and was noted as a duplicate; **0014 changes that** (see below). A second, different report after
+  that goes to Review.
 - **A/S correction.** The new A/S is rounded up, AUTO HCI & IDS / COMM follow (+ 5 / + 10), manual and
   reported ones are not moved. The correction is allowed while the final order A/S → HCI & IDS → COMM is
   valid; otherwise it is refused as a whole (`AS_KOREKSI_KONFLIK`, detail lists the events and their
@@ -290,3 +291,37 @@ bash docs/jettflow/db-tests/dbtest_hci_concurrency.sh jf_test   # PGHOST / PGPOR
 - Re-running 0004, 0005, 0008 or 0010 after 0013 puts their old function bodies back. Run 0013 again after
   them. Checked: after re-running 0010 only the `reported_at` shown to non-reviewers is missing (fail-closed,
   `dbtest_message_privacy.sql` 44|1); after 0013 again it is 45|0.
+
+## Migration 0014: a WhatsApp report locks the AUTO event (owner decision 24-12-2026, BR-T-14)
+
+`0014_lock_confirmed_auto.sql` (needs 0013). It redefines one function, `_record_reported_event`, with the
+same signature and the same grants (none for app users).
+
+- An explicit report of HCI & IDS or COMM (a reading of a message, or a reading approved in Review) on an
+  AUTO row now always turns that row into an actual event: source AI, message linked, reported time kept,
+  audit row `AUTO hh:mm -> AI hh:mm`, also when the time is the same (outcome `CONFIRMED_AUTO`, item status
+  `APPLIED`; a different time is still `REPLACED_AUTO`). `update_activity_event` only recalculates rows
+  that are still AUTO, so a confirmed event is no longer moved by an A/S correction; if the corrected A/S
+  would break the order against it, the correction is refused (`AS_KOREKSI_KONFLIK`).
+- Not a confirmation: the same time typed in the form (still `EVENT_EXISTS` / unchanged AUTO), a message
+  about another event, a doubtful reading until it is approved in Review.
+- The same report again is `DUPLICATE`; a different one after the confirmation goes to Review (KONFLIK).
+- A row noted by a message under 0013 alone (still AUTO, `message_id` set): a report with another time is
+  refused as `EVENT_EXISTS` and goes to Review. On Preview there were 0 such rows on 24-12-2026.
+- Tests changed with 0014 (the old "same time = DUPLICATE, stays AUTO" rule): `dbtest_intake.sql` (COMM
+  equal to the calculated one), `dbtest_hci_ids.sql` 2a, 4a, 7a (7a now uses an unconfirmed activity;
+  7c/7d added), `dbtest_hci_chronology.sql` AU2, AU2b, AU3, AU9, AU12–AU14, K5/K6 (split into K5–K5c on
+  the confirmed activity and K6–K6c on a new one with only COMM confirmed), A4, D22, and
+  `phase4_corpus_e2e.ts` D4 (D4b added). New groups in `dbtest_hci_chronology.sql`: **L** (confirmation at
+  the same time, A/S correction after it, unconfirmed AUTO still recalculated, contradicting report, typed
+  time is not a confirmation, Review approval, midnight / date change) and **B** (owner example: A/S
+  21:51 → 21:55 and HCI & IDS 21:52 → 21:50 go to Review, as a separate message and in one message).
+- Rollback: `0014_lock_confirmed_auto_down.sql` puts back the exact 0013 body (md5 of the definition
+  `85f649dc…`, the same as on Preview). Rows already confirmed stay AI. Checked with the snapshot of
+  functions, policies, RLS, grants, triggers, columns and table fingerprints on a database with test data:
+  before = after up ×2 then down ×2; up again = the first up.
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0014_lock_confirmed_auto.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0014_lock_confirmed_auto.sql   # re-run
+```

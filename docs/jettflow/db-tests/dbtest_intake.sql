@@ -124,7 +124,9 @@ select t.ok('conflict creates an OPEN review task with the proposal', (select st
   from t.review_tasks_all() where message_id = (:'r4'::jsonb ->> 'message_id')::uuid));
 select t.ok('message status NEEDS_REVIEW', (select processing_status = 'NEEDS_REVIEW' from public.incoming_messages where id = (:'r4'::jsonb ->> 'message_id')::uuid));
 select t.ingest(E'[UJI] UJI BG 01 COMM 10:40', jsonb_build_array(t.item('COMM', '10:40', 'UJI BG 01 COMM 10:40', '{"bg":"UJI BG 01"}'))) as r5 \gset
-select t.ok('reported COMM equal to the calculated one: DUPLICATE', t.status_of(:'r5'::jsonb, 0) = 'DUPLICATE', :'r5');
+-- Owner decision 24-12-2026 (migration 0014): an explicit report at the calculated time confirms it (AI, locked).
+select t.ok('reported COMM equal to the calculated one: APPLIED as a confirmation, source AI, still one COMM',
+  t.status_of(:'r5'::jsonb, 0) = 'APPLIED' and (select count(*) = 1 and bool_and(source = 'AI') from public.activity_events where activity_id = :'act' and event_type = 'COMM'), :'r5');
 
 -- ===== Stop / Continue Loading =====
 select t.ingest(E'[UJI] JETTY 1\nUJI BG 01\n12:00 Stop Loading Hujan Deras\n12:45 Continue Loading Gunung ke 4\n13:00 Stop Loading',

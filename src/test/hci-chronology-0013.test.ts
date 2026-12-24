@@ -225,6 +225,58 @@ describe("0013 — A/S correction (P4-4a: AUTO recalculated, allowed while the o
   });
 });
 
+describe("0014 — an AUTO event confirmed by a WhatsApp report is locked (owner decision 24-12-2026)", () => {
+  // After 0014 a confirmed AUTO row has source AI, also when the reported time equals the AUTO time.
+  it("A/S correction: unconfirmed HCI & IDS follows, confirmed COMM 22:00 stays", () => {
+    const as = ev("AS", "21:50", "AI");
+    const events = [as, ev("HCI_IDS", "21:55"), ev("COMM", "22:00", "AI")];
+    expect(eventBlockers(events, { type: "AS", occurredAt: at("21:45"), ignoreId: as.id })).toEqual(
+      [],
+    );
+    expect(asCorrectionPreview(events, as.id, at("21:45"))).toEqual([
+      { type: "HCI_IDS", at: at("21:50") },
+    ]);
+  });
+
+  it("a correction that would reach the confirmed time is blocked and names it", () => {
+    const as = ev("AS", "21:50", "AI");
+    const events = [as, ev("HCI_IDS", "21:55"), ev("COMM", "22:00", "AI")];
+    const blockers = eventBlockers(events, {
+      type: "AS",
+      occurredAt: at("21:55"),
+      ignoreId: as.id,
+    });
+    expect(blockers).toHaveLength(1);
+    expect(blockers[0]).toContain("Commenced Loading 22:00 (dari pesan)");
+  });
+
+  it("across midnight: confirmed COMM 20-12 00:00 stays when A/S 19-12 23:50 -> 23:45", () => {
+    const as = ev("AS", "23:50", "AI");
+    const comm: ActivityEvent = {
+      ...ev("COMM", "00:00", "AI"),
+      occurred_at: at("00:00", "2026-12-20"),
+    };
+    const events = [as, ev("HCI_IDS", "23:55"), comm];
+    expect(asCorrectionPreview(events, as.id, at("23:45"))).toEqual([
+      { type: "HCI_IDS", at: at("23:50") },
+    ]);
+    expect(eventBlockers(events, { type: "AS", occurredAt: at("23:45"), ignoreId: as.id })).toEqual(
+      [],
+    );
+  });
+});
+
+describe("rounding conflict (owner example 24-12-2026): A/S 21:51 -> 21:55, HCI & IDS 21:52 -> 21:50", () => {
+  it("HCI & IDS that rounds to before the rounded A/S is blocked", () => {
+    expect(roundEventTime("AS", at("21:51"))).toBe(at("21:55"));
+    expect(roundEventTime("HCI_IDS", at("21:52"))).toBe(at("21:50"));
+    const events = [ev("ARV", "21:00", "AI"), ev("AS", "21:55", "AI"), ev("COMM", "22:05")];
+    expect(eventBlockers(events, { type: "HCI_IDS", occurredAt: at("21:52") })[0]).toMatch(
+      /harus sesudah A\/S \(21:55\)/,
+    );
+  });
+});
+
 describe("0013 — refusals are explained, never shown as success", () => {
   it.each([
     ["HCI_IDS_SEBELUM_AS", /hanya dapat dicatat sesudah A\/S/],
