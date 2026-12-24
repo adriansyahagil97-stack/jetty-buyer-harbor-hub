@@ -65,6 +65,9 @@ export type ReviewRow = {
   proposed_item: Partial<ExtractionItem> | null;
   status: string;
   created_at: string;
+  // Migration 0015: the readings of one message held as a whole share a group and are decided together.
+  // Absent while 0015 is not applied (the query asks for all columns, so it works either way).
+  review_group?: string | null;
   message: Pick<MessageRow, "raw_text" | "sent_at" | "chat_label" | "is_test" | "channel"> | null;
 };
 
@@ -74,9 +77,7 @@ export const openReviewsQuery = () =>
     queryFn: async (): Promise<ReviewRow[]> => {
       const { data, error } = await db
         .from("review_tasks")
-        .select(
-          "id, message_id, activity_id, reasons, candidate_activity_ids, item_index, proposed_item, status, created_at, message:incoming_messages(raw_text, sent_at, chat_label, is_test, channel)",
-        )
+        .select("*, message:incoming_messages(raw_text, sent_at, chat_label, is_test, channel)")
         .eq("status", "OPEN")
         .order("created_at", { ascending: false })
         .limit(100);
@@ -102,6 +103,13 @@ const REVIEW_ERRORS: [string, string][] = [
   ["GUNUNG_INVALID", "Nomor Gunung harus angka."],
   ["ITEM_REQUIRED", "Isi data kejadian."],
   ["FORBIDDEN", "Hanya Administrator atau Coordinator yang dapat memutuskan."],
+  // Migration 0015: whole-message review.
+  ["REVIEW_PESAN_UTUH", "Pesan ini harus diputuskan utuh: tentukan semua barisnya sekaligus."],
+  [
+    "REVIEW_PESAN_TIDAK_LENGKAP",
+    "Setiap baris pesan ini harus diberi keputusan. Muat ulang halaman.",
+  ],
+  ["DECISIONS_INVALID", "Keputusan tidak lengkap. Muat ulang halaman."],
 ];
 
 export function reviewErrorMessage(message: string): string {
@@ -125,6 +133,59 @@ export async function resolveReview(input: {
   });
   if (error) throw new Error(reviewErrorMessage(error.message));
   return data as { status: string; activity_id?: string; event_id?: string };
+}
+
+// A message held as a whole (migration 0015): its open tasks, in message order.
+export type MessageReviewGroup = { group: string; messageId: string; tasks: ReviewRow[] };
+
+// Splits the open queue into single tasks and whole-message groups; groups keep the position of their
+// newest task in the list.
+export function splitReviews(rows: readonly ReviewRow[]): {
+  entries: ({ kind: "single"; review: ReviewRow } | { kind: "group"; group: MessageReviewGroup })[];
+} {
+  const groups = new Map<string, MessageReviewGroup>();
+  const entries: (
+    { kind: "single"; review: ReviewRow } | { kind: "group"; group: MessageReviewGroup }
+  )[] = [];
+  for (const row of rows) {
+    if (!row.review_group) {
+      entries.push({ kind: "single", review: row });
+      continue;
+    }
+    let group = groups.get(row.review_group);
+    if (!group) {
+      group = { group: row.review_group, messageId: row.message_id, tasks: [] };
+      groups.set(row.review_group, group);
+      entries.push({ kind: "group", group });
+    }
+    group.tasks.push(row);
+  }
+  for (const group of groups.values())
+    group.tasks.sort((a, b) => (a.item_index ?? 999) - (b.item_index ?? 999));
+  return { entries };
+}
+
+export type MessageDecision = {
+  task_id: string;
+  decision: ReviewDecision;
+  item?: Record<string, unknown>;
+  activity_id?: string;
+};
+
+// Decides every reading of a held message in one call: all approved readings are recorded together or
+// none of them (resolve_message_review, migration 0015).
+export async function resolveMessageReview(input: {
+  messageId: string;
+  decisions: MessageDecision[];
+  note: string | null;
+}): Promise<{ status: string; results?: unknown[] }> {
+  const { data, error } = await db.rpc("resolve_message_review", {
+    p_message_id: input.messageId,
+    p_decisions: input.decisions,
+    p_note: input.note,
+  });
+  if (error) throw new Error(reviewErrorMessage(error.message));
+  return data as { status: string; results?: unknown[] };
 }
 
 export type DecidedRow = {

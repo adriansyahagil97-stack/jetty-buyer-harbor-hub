@@ -4,6 +4,7 @@ import { ClipboardCheck, History } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/data-states";
+import { MessageReviewCard } from "@/components/intake/message-review-card";
 import { ReviewDecisionDialog } from "@/components/intake/review-decision-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -19,6 +20,7 @@ import {
 import {
   decidedReviewsQuery,
   openReviewsQuery,
+  splitReviews,
   type DecidedRow,
   type ReviewDecision,
   type ReviewRow,
@@ -59,6 +61,7 @@ export function ReviewQueuePage({ canDecide }: { canDecide: boolean }) {
   const { data: activities } = useSuspenseQuery(activitiesQuery());
   const { data: reference } = useSuspenseQuery(referenceQuery());
   const [open, setOpen] = useState<{ review: ReviewRow; decision: ReviewDecision } | null>(null);
+  const { entries } = splitReviews(reviews);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -79,14 +82,26 @@ export function ReviewQueuePage({ canDecide }: { canDecide: boolean }) {
           <EmptyState icon={ClipboardCheck} title="Tidak ada yang perlu direview" />
         ) : (
           <ul className="space-y-3">
-            {reviews.map((review) => (
-              <ReviewCard
-                key={review.id}
-                review={review}
-                activities={activities}
-                onDecide={canDecide ? (decision) => setOpen({ review, decision }) : null}
-              />
-            ))}
+            {entries.map((entry) =>
+              entry.kind === "group" ? (
+                // Migration 0015: a message held as a whole is decided as a whole.
+                <MessageReviewCard
+                  key={entry.group.group}
+                  group={entry.group}
+                  activities={activities}
+                  canDecide={canDecide}
+                />
+              ) : (
+                <ReviewCard
+                  key={entry.review.id}
+                  review={entry.review}
+                  activities={activities}
+                  onDecide={
+                    canDecide ? (decision) => setOpen({ review: entry.review, decision }) : null
+                  }
+                />
+              ),
+            )}
           </ul>
         )}
       </section>
