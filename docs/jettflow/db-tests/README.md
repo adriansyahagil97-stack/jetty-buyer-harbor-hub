@@ -415,3 +415,35 @@ bash docs/jettflow/db-tests/dbtest_user_roles_concurrency.sh jf_test
 ```
 
 `harness.sql`: `auth.users` gained `created_at` and `last_sign_in_at`, which Supabase also has.
+
+## 0017 — Audit of role changes for Administrators only; profile e-mail hidden from the API
+
+Migration: `proposed-migrations/0017_audit_profile_least_privilege.sql` (rollback `…_down.sql`). Not applied
+to Preview or Production.
+
+- **Audit.** The policy "audit read" (Administrator + Coordinator, every table) is split in two:
+  - "audit read operational": Coordinator and Administrator, every table except `user_roles`;
+  - "audit read admin": Administrator, every table.
+  The Coordinator keeps the operational change log (activities, events, reviews, settings) and no longer sees
+  `ROLE_GRANT`, `ROLE_REVOKE` or the `INSERT` / `DELETE` rows of `user_roles`, whatever the filter.
+- **Profiles.** The table-wide `SELECT` grant is replaced by a column grant on `id`, `full_name`, `created_at`.
+  Any query that names `email`, filters or sorts on it, or asks for `*` is refused (permission denied).
+  "profiles read" changes from "own row or any role" to "own row, or Coordinator / Administrator":
+  Activity Creator and Staff see only their own row. The Administrator still sees addresses through
+  `admin_list_users()` and `admin_role_history()` (0016, security definer). Sign-up (`handle_new_user`,
+  security definer) still stores the address.
+- **Release order.** The app must stop asking `profiles.email` before 0017 is applied: an older app that asks
+  it gets "Data akun gagal dimuat" (checked). The new app works on databases with and without 0017.
+- Tests:
+  - `dbtest_least_privilege.sql` (74 checks): scenarios A1–A6, E1, E2, E6, E7 and extra checks. On a
+    database without 0017: 24 pass, 50 fail (the control).
+  - Every other suite gives the same result with and without 0017; concurrency scripts as well.
+- Rollback: `0017_…_down.sql` brings back "audit read", the table-wide `SELECT` on profiles and the old
+  "profiles read". It was checked with the catalog snapshot plus table and column privileges and the exact
+  policy text: before = after up ×2, then down ×2; up again gives the same result as the first up.
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0017_audit_profile_least_privilege.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0017_audit_profile_least_privilege.sql   # re-run
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_least_privilege.sql | tail -1
+```

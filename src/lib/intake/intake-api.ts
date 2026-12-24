@@ -219,13 +219,10 @@ export const decidedReviewsQuery = () =>
       const ids = [...new Set(rows.map((row) => row.resolved_by).filter(Boolean))] as string[];
       const names = new Map<string, string>();
       if (ids.length) {
-        const people = await db.from("profiles").select("id, full_name, email").in("id", ids);
-        for (const person of (people.data ?? []) as {
-          id: string;
-          full_name: string;
-          email: string;
-        }[])
-          names.set(person.id, person.full_name || person.email);
+        // Names only: e-mail addresses are not readable through the API (migration 0017).
+        const people = await db.from("profiles").select("id, full_name").in("id", ids);
+        for (const person of (people.data ?? []) as { id: string; full_name: string }[])
+          if (person.full_name.trim()) names.set(person.id, person.full_name);
       }
       return rows.map((row) => ({
         ...row,

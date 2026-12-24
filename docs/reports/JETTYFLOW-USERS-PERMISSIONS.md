@@ -136,3 +136,107 @@ Screenshot: `docs/reports/img/users-1-daftar-akun.png`, `users-2-dialog-alasan.p
 8. Setelah selesai, cabut peran akun uji dari halaman yang sama.
 
 Rollback bila perlu: `0016_user_role_admin_down.sql`, lalu revert commit di `dev`.
+
+---
+
+## 6. Tahap lanjutan: Migration 0017 (24-12-2026 WITA, lokal saja)
+
+Tujuan: riwayat perubahan peran hanya terlihat oleh Administrator, dan email pengguna tidak bisa dibaca
+lewat API.
+
+### 6.1 Perubahan database: `0017_audit_profile_least_privilege.sql`
+
+| Bagian | Sebelum | Sesudah |
+|---|---|---|
+| Audit Trail operasional (aktivitas, event, review, pengaturan) | Admin + Coordinator | Admin + Coordinator (tetap) |
+| Riwayat peran (`user_roles`: ROLE_GRANT, ROLE_REVOKE, INSERT, DELETE) | Admin + Coordinator | **Admin saja** |
+| Kolom `profiles.email` lewat API | semua yang punya peran | **tidak ada** (permission denied) |
+| Nama di `profiles` | semua yang punya peran | Admin + Coordinator: semua nama; Activity Creator, Staff, akun tanpa peran: hanya dirinya sendiri |
+| Email untuk Admin | lewat tabel | lewat fungsi khusus Admin `admin_list_users` / `admin_role_history` (0016) |
+
+- RLS tetap aktif, dan tidak ada hak baru yang diberikan. Hak baca tabel penuh diganti dengan hak baca tiga
+  kolom saja (`id`, `full_name`, `created_at`).
+- Migration lama tidak diubah. 0017 aman dijalankan ulang.
+- Rollback: `0017_audit_profile_least_privilege_down.sql`.
+
+### 6.2 Perubahan aplikasi
+- `src/lib/account.ts`: nama diambil dari `profiles` (hanya `full_name`); email akun sendiri diambil dari
+  sesi login, dan hanya jika sesi itu milik akun yang sama.
+- `src/lib/intake/intake-api.ts`: riwayat Review hanya meminta `id, full_name` pemutus. Email tidak lagi
+  dipakai sebagai pengganti nama; jika nama kosong, tampil "—".
+- Tes baru `src/test/profile-email-queries.test.ts` (4 tes). Pada kode lama, 3 tes gagal (kontrol).
+
+### 6.3 Bukti pengujian (semua lokal, PostgreSQL 17 + PostgREST + aplikasi di Worker lokal)
+
+**Database**
+
+| Tes | Tanpa 0017 | Dengan 0017 |
+|---|---|---|
+| `dbtest_least_privilege.sql` (baru, 74 cek: A1–A6, E1, E2, E6, E7, tambahan) | 24 lulus, 50 gagal (kontrol) | **74/74** |
+| dbtest 80, atomic_review 52, device 55, guard 37, guard_deep 49, plan_words 30, hci_chronology 132, hci_ids 25, intake 59, message_privacy 45, review 23, review_rls 31, user_roles 67 | semua lulus | semua lulus, angka sama |
+| group_identity | 6 lulus, 8 gagal | sama (0011 memang belum diterapkan) |
+| Uji bersamaan: atomic 5/5, hci 9/9, user_roles 7/7 | lulus | lulus |
+
+**R1 — Rollback.** Yang dibandingkan: katalog, hak tabel, hak per kolom, dan teks persis setiap policy
+(1.235 baris).
+- Sebelum 0017 = setelah 0017 dua kali lalu rollback dua kali: **identik**.
+- 0017 lagi setelah rollback = 0017 pertama: **identik**.
+- Yang berubah oleh 0017 hanya: hak baca tabel profiles, hak kolom `id`/`full_name`/`created_at`, policy
+  "profiles read", dan policy audit (1 dipecah menjadi 2).
+
+**API (PostgREST lokal, database dengan 0017)**
+- E1: `profiles?select=email` untuk Staff, Activity Creator, Coordinator dan Admin → **403 permission
+  denied**.
+  - Ditolak juga: `select=*`, filter `email=like`, `order=email`, `or=(email…)`, CSV, anon (401), dan
+    aplikasi lama `select=email,full_name`.
+  - Embed `profiles(email)` dari review_tasks juga ditolak (tidak ada relasi).
+- E2: Staff dan Activity Creator mendapat 1 baris (dirinya sendiri). Coordinator dan Admin mendapat 9 baris.
+  Kolom yang terbaca hanya `id` dan `full_name`.
+- A1/A4: Coordinator dengan `table_name=eq.user_roles`, `action=like.ROLE_*`, `or=(…)`, filter
+  `new_data->>user_id`, maupun `ilike.USER_ROLES` → semua **0 baris**. `rpc/admin_role_history` → FORBIDDEN.
+  - Total audit untuk Coordinator 135 = total Admin 144 − 9 baris peran. Selisihnya hanya baris peran.
+- A2: riwayat perubahan aktivitas uji (query yang sama dengan aplikasi): Coordinator 16 = Admin 16, sama
+  dengan sebelum 0017.
+- A6: Staff dan Activity Creator → 0 baris audit.
+- E5: `admin_list_users` untuk Admin → 9 akun, semuanya dengan email.
+
+**Browser (Pixel 7, aplikasi baru, per peran)**
+
+| Pemeriksaan | Database dengan 0017 | Database tanpa 0017 |
+|---|---|---|
+| E3 menu akun berisi nama + email sendiri (4 peran) | ya | ya |
+| E4 riwayat Review menampilkan nama pemutus, tanpa email (Admin, Coordinator) | 17 nama, 0 email | 17 nama, 0 email |
+| A2 "Riwayat perubahan" aktivitas (Admin, Coordinator) | 16 baris | 16 baris |
+| E5 `/users` Admin menampilkan daftar + email | ya | ya |
+| Halaman Users untuk Coordinator, Creator, Staff | terbatas | terbatas |
+| Permintaan API gagal / error halaman (Dashboard, Pesan Masuk, Review, Aktivitas, detail, Users) | 0 | 0 |
+
+- A5 dan fungsi Users & Permissions: di database dengan 0017, Admin memberikan Coordinator kepada
+  "[UJI] LP Baru" dengan alasan. Riwayat di `/users` langsung menampilkan sebelum→sesudah, alasan, dan
+  pelaku. Coordinator yang memeriksa `audit_logs?action=eq.ROLE_GRANT` mendapat `[]`.
+- **E7:** aplikasi **lama** di database **dengan** 0017 menampilkan "Data akun gagal dimuat", karena
+  permintaan `profiles?select=email,full_name` ditolak 403. Gambar:
+  `img/least-privilege-old-app-on-0017.png`.
+  - Aplikasi lama di database tanpa 0017 tetap normal.
+  - Artinya: **aplikasi baru harus tayang dulu, baru 0017 dijalankan.**
+- E6: pendaftaran akun baru tetap menyimpan nama dan email di `profiles` (cek E6 di tes database).
+- Vitest 559/559 (33 file). tsc, ESLint, Prettier dan build OK.
+
+### 6.4 Risiko yang masih ada
+- Urutan rilis wajib: kode aplikasi baru ke Preview → cek Preview normal → baru 0017. Jika terbalik,
+  semua pengguna melihat "Data akun gagal dimuat" sampai aplikasi baru tayang atau rollback 0017
+  dijalankan.
+- Aplikasi atau skrip lain di luar repo ini yang membaca `profiles.email` akan ditolak setelah 0017. Di repo
+  ini tidak ada lagi yang membacanya (sudah diperiksa).
+- `created_at` profiles tetap terbaca oleh yang boleh membaca baris itu. Ini tidak sensitif dan tidak dipakai
+  untuk login.
+- Administrator tetap bisa membaca seluruh riwayat dan email. Ini memang sesuai keputusan.
+- Pengujian memakai database lokal yang dibangun dari migration repo. Kondisi Preview sebenarnya baru akan
+  diperiksa saat rilis (snapshot sebelum/sesudah), setelah ada persetujuan.
+
+### 6.5 Rencana rilis ke Preview (menunggu persetujuan)
+1. Merge `feature/users-permissions` ke `dev` → Cloudflare membangun Preview → cek aplikasi baru tayang.
+2. Snapshot Preview sebelum 0016/0017. Terapkan 0016 → tes. Terapkan 0017 → tes. Bandingkan dengan
+   snapshot.
+3. Cek per peran di Preview dengan akun `[UJI]`. Pembuatan akun uji perlu persetujuan terpisah.
+4. Jika ada masalah: rollback 0017, lalu 0016 bila perlu. Aplikasi baru tetap berjalan di database lama.
