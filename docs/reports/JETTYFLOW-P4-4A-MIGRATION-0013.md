@@ -1,5 +1,7 @@
 # JETTYFLOW — P4-4a: Migration 0013 (HCI & IDS Chronology Guard + Automatic A/S Recalculation)
 
+> **Digantikan** oleh `docs/reports/JETTYFLOW-P4-4A-FINAL-RELEASE.md` (24-12-2026): koreksi A/S kini diperbolehkan selama kronologi akhir sah, waktu dibulatkan 5 menit, dan laporan aktual menggantikan AUTO. Isi di bawah adalah catatan versi lokal sebelumnya.
+
 Tanggal: 23-12-2026 (WITA). Lingkungan: **lokal saja** (PostgreSQL 17 sementara di `/var/tmp/pg17`).
 Preview dan Production **tidak diakses**. Tidak ada commit, push, merge, deploy, atau migration remote.
 Mode Bayangan tetap berlaku dan AUTO tetap terkunci.
