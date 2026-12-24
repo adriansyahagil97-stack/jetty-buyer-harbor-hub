@@ -294,6 +294,8 @@ bash docs/jettflow/db-tests/dbtest_hci_concurrency.sh jf_test   # PGHOST / PGPOR
 
 ## Migration 0014: a WhatsApp report locks the AUTO event (owner decision 24-12-2026, BR-T-14)
 
+Applied to Preview `zlwlfngsjnwqhcwslggn` on 24-12-2026 (report `docs/reports/JETTYFLOW-PREVIEW-RELEASE-0014-0015.md`).
+
 `0014_lock_confirmed_auto.sql` (needs 0013). It redefines one function, `_record_reported_event`, with the
 same signature and the same grants (none for app users).
 
@@ -327,6 +329,8 @@ psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0014_loc
 ```
 
 ## Migration 0015: a message with a chronology conflict is reviewed whole (owner decision 24-12-2026, BR-T-15)
+
+Applied to Preview `zlwlfngsjnwqhcwslggn` on 24-12-2026, after 0014 (same report).
 
 `0015_atomic_message_review.sql` (needs 0013; works with or without 0014). Additive: one nullable column
 `review_tasks.review_group`, one index, one trigger, two new functions, two functions redefined with the same
