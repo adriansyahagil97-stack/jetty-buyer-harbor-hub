@@ -373,3 +373,45 @@ psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0015_ato
 psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/db-tests/dbtest_atomic_review.sql
 bash docs/jettflow/db-tests/dbtest_atomic_concurrency.sh jf_test
 ```
+
+## Migration 0016: Users & Permissions (owner decision 24-12-2026, option B)
+
+**Not applied** to Preview or Production. Applying it needs the owner's approval.
+
+`0016_user_role_admin.sql` (independent of 0011–0015). No row changed, RLS policies unchanged.
+
+- **Functions (Administrator only, else `FORBIDDEN`).** `admin_list_users()` (accounts, roles, email
+  confirmed, sign-in times), `admin_set_user_role(user, role, grant, reason)` and `admin_role_history(limit)`.
+  All `SECURITY DEFINER` with `search_path = public`; `anon` cannot execute them.
+- **Rules in `admin_set_user_role`.** Only `coordinator`, `activity_creator`, `staff` (`admin` or anything
+  else: `ROLE_NOT_ALLOWED`); reason 3–300 characters after trim (`REASON_REQUIRED` / `REASON_TOO_LONG`);
+  unknown account `USER_NOT_FOUND`; a role is only *given* to a confirmed email (`USER_NOT_CONFIRMED`),
+  taking away works always. One change at a time per account (advisory lock). Same state again: no change, no
+  audit row.
+- **Audit.** One row `user_roles` / `ROLE_GRANT` or `ROLE_REVOKE`: `actor_id` (who), `row_id` (whom),
+  `old_data.roles` (before), `new_data.roles` (after), `new_data.role`, `new_data.reason`, `created_at`
+  (`clock_timestamp()`), next to the usual `INSERT` / `DELETE` row of `audit_user_roles` with the same actor.
+- **Direct writes off.** `INSERT` / `UPDATE` / `DELETE` on `user_roles` revoked from `anon` and
+  `authenticated`: the table API cannot skip the rules (before, an Administrator could insert any role,
+  `admin` included, directly). `SELECT` and the RLS policies stay (own rows; Administrator all).
+- **Last Administrator.** `protect_last_admin` (0000) refuses the DELETE; new trigger
+  `protect_last_admin_update` refuses an UPDATE that moves or changes the last admin row. Both act for the
+  database owner too.
+- Tests:
+  - `dbtest_user_roles.sql` (67 checks). On a database without 0016: 9 pass, 41 fail (the control).
+  - `dbtest_user_roles_concurrency.sh` (7 checks, run 3 times): two Administrators give the same role at
+    once, and then two different roles at once.
+  - Every other suite gives the same result with and without 0016. `dbtest_group_identity.sql` is 6|8 in both
+    cases, because 0011 is not applied.
+- Rollback: `0016_user_role_admin_down.sql` drops the four functions and the trigger, and gives back
+  `INSERT` / `DELETE` to `authenticated`. It was checked with the catalog snapshot: before = after up ×2, then
+  down ×2; up again gives the same catalog as the first up. Roles and audit rows stay.
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0016_user_role_admin.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0016_user_role_admin.sql   # re-run
+psql -d jf_test -q -t -A -f docs/jettflow/db-tests/dbtest_user_roles.sql | tail -2
+bash docs/jettflow/db-tests/dbtest_user_roles_concurrency.sh jf_test
+```
+
+`harness.sql`: `auth.users` gained `created_at` and `last_sign_in_at`, which Supabase also has.

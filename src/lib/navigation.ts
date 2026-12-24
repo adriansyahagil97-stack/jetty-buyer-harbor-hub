@@ -27,6 +27,7 @@ export type NavPath =
   | "/master/buyers"
   | "/master/jetties"
   | "/devices"
+  | "/users"
   | "/about";
 // An item without `to` has no page yet and is shown switched off ("Segera").
 export type NavItem = { label: string; icon: LucideIcon; needs: Capability | null; to?: NavPath };
@@ -68,7 +69,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "System",
     items: [
-      { label: "Users & Permissions", icon: Users, needs: "administer" },
+      { label: "Users & Permissions", icon: Users, needs: "administer", to: "/users" },
       { label: "Perangkat Penerima", icon: Smartphone, needs: "administer", to: "/devices" },
       { label: "Settings", icon: Settings, needs: "administer" },
       { label: "About JETTYFLOW", icon: Info, needs: null, to: "/about" },

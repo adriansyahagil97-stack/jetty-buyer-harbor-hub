@@ -19,6 +19,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedDevicesRouteImport } from './routes/_authenticated/devices'
 import { Route as AuthenticatedIntakeRouteImport } from './routes/_authenticated/intake'
 import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
+import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as AuthenticatedActivitiesIndexRouteImport } from './routes/_authenticated/activities/index'
 import { Route as AuthenticatedActivitiesActivityIdRouteImport } from './routes/_authenticated/activities/$activityId'
 import { Route as AuthenticatedActivitiesNewRouteImport } from './routes/_authenticated/activities/new'
@@ -77,6 +78,11 @@ const AuthenticatedReviewRoute = AuthenticatedReviewRouteImport.update({
   path: '/review',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedActivitiesIndexRoute =
   AuthenticatedActivitiesIndexRouteImport.update({
     id: '/activities/',
@@ -133,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/devices': typeof AuthenticatedDevicesRoute
   '/intake': typeof AuthenticatedIntakeRoute
   '/review': typeof AuthenticatedReviewRoute
+  '/users': typeof AuthenticatedUsersRoute
   '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
@@ -152,6 +159,7 @@ export interface FileRoutesByTo {
   '/devices': typeof AuthenticatedDevicesRoute
   '/intake': typeof AuthenticatedIntakeRoute
   '/review': typeof AuthenticatedReviewRoute
+  '/users': typeof AuthenticatedUsersRoute
   '/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/master/buyers': typeof AuthenticatedMasterBuyersRoute
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/_authenticated/devices': typeof AuthenticatedDevicesRoute
   '/_authenticated/intake': typeof AuthenticatedIntakeRoute
   '/_authenticated/review': typeof AuthenticatedReviewRoute
+  '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/activities/$activityId': typeof AuthenticatedActivitiesActivityIdRoute
   '/_authenticated/activities/new': typeof AuthenticatedActivitiesNewRoute
   '/_authenticated/master/buyers': typeof AuthenticatedMasterBuyersRoute
@@ -194,6 +203,7 @@ export interface FileRouteTypes {
     | '/devices'
     | '/intake'
     | '/review'
+    | '/users'
     | '/activities/$activityId'
     | '/activities/new'
     | '/master/buyers'
@@ -213,6 +223,7 @@ export interface FileRouteTypes {
     | '/devices'
     | '/intake'
     | '/review'
+    | '/users'
     | '/activities/$activityId'
     | '/activities/new'
     | '/master/buyers'
@@ -233,6 +244,7 @@ export interface FileRouteTypes {
     | '/_authenticated/devices'
     | '/_authenticated/intake'
     | '/_authenticated/review'
+    | '/_authenticated/users'
     | '/_authenticated/activities/$activityId'
     | '/_authenticated/activities/new'
     | '/_authenticated/master/buyers'
@@ -326,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReviewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/users': {
+      id: '/_authenticated/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AuthenticatedUsersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/activities/': {
       id: '/_authenticated/activities/'
       path: '/activities'
@@ -391,6 +410,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDevicesRoute: typeof AuthenticatedDevicesRoute
   AuthenticatedIntakeRoute: typeof AuthenticatedIntakeRoute
   AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
+  AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedActivitiesActivityIdRoute: typeof AuthenticatedActivitiesActivityIdRoute
   AuthenticatedActivitiesNewRoute: typeof AuthenticatedActivitiesNewRoute
   AuthenticatedMasterBuyersRoute: typeof AuthenticatedMasterBuyersRoute
@@ -404,6 +424,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDevicesRoute: AuthenticatedDevicesRoute,
   AuthenticatedIntakeRoute: AuthenticatedIntakeRoute,
   AuthenticatedReviewRoute: AuthenticatedReviewRoute,
+  AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedActivitiesActivityIdRoute:
     AuthenticatedActivitiesActivityIdRoute,
   AuthenticatedActivitiesNewRoute: AuthenticatedActivitiesNewRoute,
