@@ -622,9 +622,13 @@ reset role; set role authenticated; select set_config('request.jwt.claim.sub', :
 select t.arrive_at('UJI BG 446', '21:00') as a446 \gset
 select t.msg_for('UJI BG 446', E'21:51 Alongside\n21:52 HCI & IDS',
   jsonb_build_array(t.it('UJI BG 446', 'AS', '21:51', '21:51 Alongside'), t.it('UJI BG 446', 'HCI_IDS', '21:52', '21:52 HCI & IDS'))) as r446 \gset
-select t.ok('B3 the same two lines in one message: A/S recorded at 21:55, HCI & IDS to Review (HCI_IDS_SEBELUM_AS); message NEEDS_REVIEW',
-  t.st(:'r446', 0) = 'APPLIED' and t.st(:'r446', 1) = 'REVIEW' and t.codes(t.full(:'r446'), 1) = 'HCI_IDS_SEBELUM_AS'
-  and (t.full(:'r446') ->> 'status') = 'NEEDS_REVIEW' and t.ev('UJI BG 446') = 'ARV 21:00 AI, AS 21:55 AI, HCI_IDS 22:00 AUTO, COMM 22:05 AUTO',
+-- Owner decision 24-12-2026 (migration 0015): the whole message goes to Review, nothing of it is recorded
+-- (dbtest_atomic_review.sql tests it in full). Without 0015 the readings are handled one by one.
+select t.ok('B3 the same two lines in one message: with 0015 the whole message goes to Review (nothing recorded); without 0015 A/S 21:55 is recorded and HCI & IDS goes to Review',
+  (t.full(:'r446') ->> 'status') = 'NEEDS_REVIEW' and t.st(:'r446', 1) = 'REVIEW' and t.codes(t.full(:'r446'), 1) = 'HCI_IDS_SEBELUM_AS'
+  and case when to_regprocedure('public.resolve_message_review(uuid,jsonb,text)') is not null
+    then t.st(:'r446', 0) = 'REVIEW' and (t.full(:'r446') ->> 'held_whole') = 'true' and t.ev('UJI BG 446') = 'ARV 21:00 AI'
+    else t.st(:'r446', 0) = 'APPLIED' and t.ev('UJI BG 446') = 'ARV 21:00 AI, AS 21:55 AI, HCI_IDS 22:00 AUTO, COMM 22:05 AUTO' end,
   t.ev('UJI BG 446') || ' ' || t.full(:'r446')::text);
 
 -- ===== E. Integrity and security =====

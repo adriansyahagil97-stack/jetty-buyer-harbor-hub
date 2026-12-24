@@ -325,3 +325,47 @@ same signature and the same grants (none for app users).
 psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0014_lock_confirmed_auto.sql
 psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0014_lock_confirmed_auto.sql   # re-run
 ```
+
+## Migration 0015: a message with a chronology conflict is reviewed whole (owner decision 24-12-2026, BR-T-15)
+
+`0015_atomic_message_review.sql` (needs 0013; works with or without 0014). Additive: one nullable column
+`review_tasks.review_group`, one index, one trigger, two new functions, two functions redefined with the same
+signatures and grants.
+
+- **Hold.** When a message has more than one reading and one of them hits a chronology conflict after the
+  time rule (`HCI_IDS_SEBELUM_AS`, `HCI_IDS_SESUDAH_COMM`, `AS_KOREKSI_KONFLIK`, `AUTO_TIDAK_SESUAI_AS`,
+  `WAKTU_SEBELUM_ARV`), `_apply_message_extraction_core` undoes everything it did for that message and puts
+  **every** reading in Review under one `review_group`. Readings without a conflict get the reason
+  `PESAN_DITAHAN_UTUH` with what they would have recorded. The message is `NEEDS_REVIEW`, the summary says
+  `held_whole: true`, the original text is untouched, nothing is APPLIED.
+- **Scope.** A message with a single reading, or whose doubtful readings have other reasons (no barge, plan
+  words, unknown company…), behaves exactly as before (per reading).
+- **Decision.** `resolve_message_review(message_id, decisions, note)` — admin/coordinator only. Every open
+  reading of the group must get APPROVE / EDIT / REJECT in one call; a note of 3+ characters if any EDIT or
+  REJECT. Approved readings are applied in event order (ARV, A/S, HCI & IDS, COMM, other) with the same rules
+  as everywhere; if one of them is refused, **nothing** of the message is recorded and the reason is shown.
+  An arrival approved in the same message gives its activity to the other readings. A reading already
+  recorded meanwhile is `DUPLICATE`, never a second event. One audit row (`review_groups`, `RESOLVE`) holds
+  the decisions, the note and the results, next to the usual audit rows of each task and event.
+- **Guard.** `resolve_review_task` refuses a grouped reading (`REVIEW_PESAN_UTUH`); a trigger refuses any
+  change of a grouped row outside `resolve_message_review` (layer 2 under the table grants: app users have no
+  write grant on `review_tasks` since 0006). RLS policies unchanged.
+- **App.** The Review Queue shows a held message as one card "Pesan utuh" (original message, every reading
+  with its reason, Setujui / Ubah / Tolak per line, one note, one save). It reads `review_tasks` with `*`, so
+  it works before 0015 is applied (no `review_group`: single cards as before).
+- Tests: `dbtest_atomic_review.sql` (52), `dbtest_atomic_concurrency.sh` (5: two coordinators decide the same
+  message at once; the second waits and is refused with `REVIEW_ALREADY_DECIDED`). `dbtest_hci_chronology.sql`
+  B3 now expects the whole message held when `resolve_message_review` exists, the old per-reading result
+  otherwise. Every other suite passes unchanged with 0015, with and without 0014 (without 0014 only the
+  known 0014 checks fail, the same count as before 0015).
+- Rollback: `0015_atomic_message_review_down.sql` puts back the exact 0013 bodies of `resolve_review_task`
+  and `_apply_message_extraction_core` (md5 equal to Preview), drops the new trigger, functions, index and
+  column. Decided rows and audit rows stay. Checked with the snapshot on a database with test data: before =
+  after up ×2 then down ×2; up again = the first up.
+
+```sh
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0015_atomic_message_review.sql
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/proposed-migrations/0015_atomic_message_review.sql   # re-run
+psql -v ON_ERROR_STOP=1 -d jf_test -f docs/jettflow/db-tests/dbtest_atomic_review.sql
+bash docs/jettflow/db-tests/dbtest_atomic_concurrency.sh jf_test
+```
