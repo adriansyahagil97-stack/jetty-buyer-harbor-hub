@@ -62,9 +62,15 @@ setiap ada push ke GitHub. Pengaturannya:
 | Production branch            | `dev` (Settings → Build → Branch control)                |
 | Build command                | `bun run build`                                          |
 | Deploy command               | `npx wrangler deploy`                                    |
-| Preview command              | `npx wrangler preview`                                   |
+| Preview command              | `npx wrangler versions upload`                           |
 | Preview builds (branch lain) | aktif                                                    |
 | Build variables              | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`     |
+
+Catatan (24-12-2026): **Deploy command** wajib `npx wrangler deploy`. Dengan `npx wrangler preview` build
+`dev` gagal di langkah terakhir (`missing a previews block`) dan link Preview tidak berubah. **Preview command**
+wajib `npx wrangler versions upload`, bukan `deploy`: branch lain hanya mengunggah versi uji dan tidak
+menimpa Preview `dev`. **Retry build** di Cloudflare memakai pengaturan saat build itu pertama dibuat; setelah
+pengaturan diubah, perlu push baru ke `dev`.
 
 Kedua build variable berisi URL dan publishable key project Supabase **khusus Preview**
 (`zlwlfngsjnwqhcwslggn`). Nilai ini menggantikan `.env` saat build; tanpa keduanya, Preview akan
